@@ -3,25 +3,6 @@ import logo from './logo.svg';
 import './App.css';
 
 function App() {
-
-  const socket = new WebSocket('ws://localhost:8000/ws/some_path/');
-
-  socket.onopen = () => {
-      console.log('WebSocket connected');
-  };
-  
-  socket.onmessage = (event) => {
-      const message = JSON.parse(event.data);
-      console.log('Received:', message.message);
-  };
-  
-  socket.onclose = () => {
-      console.log('WebSocket closed');
-  };
-  
-  // メッセージを送信
-  socket.send(JSON.stringify({ message: 'Hello, WebSocket!' }));
-
   return (
     <div className="App">
       <header className="App-header">
@@ -37,6 +18,7 @@ function App() {
         >
           Learn React
         </a>
+        <h1>Hello Junpei!</h1>
       </header>
     </div>
   );
