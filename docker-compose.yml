@@ -18,14 +18,13 @@ services:
       - "5435:5432"
     networks:
       - "anonymouse_space_net"
-
+  # Django
   backend:
     image: "anonymouse_space_backend:1"
     volumes:
       - type: "bind"
         source: "./backend"
         target: "/code"
-    command: python manage.py runserver 0.0.0.0:8000
     restart: "always"
     environment:
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY}
@@ -38,7 +37,7 @@ services:
       - "8000:8000"
     networks:
       - "anonymouse_space_net"
-
+  # React
   frontend:
     image: "anonymouse_space_frontend:1"
     volumes:
