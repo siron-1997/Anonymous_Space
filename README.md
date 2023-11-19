@@ -27,6 +27,7 @@
         - created_At: 3Dモデルを投稿した日時。
         - position: 3Dモデルの位置 (x, y, z)。
         - rotation: 3Dモデルの回転 (x, y, z)。
+        - obj.mtl.texのメッシュデータ+画像ファイルの紐付け
         - user_id: 外部キー、投稿したユーザーを参照。
     - Post_Message_Content_Management (投稿メッセージ内容管理テーブル)
         - message_id: 主キー、各メッセージを一意に識別。
