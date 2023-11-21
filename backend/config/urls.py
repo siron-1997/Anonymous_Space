@@ -20,5 +20,5 @@ from . import consumers
 
 urlpatterns = [
     # path('admin/', admin.site.urls),
-    path(r'ws/some_path/$', consumers.SomeConsuer.as_asgi())
+    path(r'ws/some_path/$', consumers.SomeConsumer.as_asgi())
 ]

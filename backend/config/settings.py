@@ -41,9 +41,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    'channels',
-    'channels-redis',
-    'daphne'
+    'channels'
 ]
 
 #開発中はRedisサーバーを建てる必要はない
