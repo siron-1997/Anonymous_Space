@@ -1,24 +1,77 @@
 version: "3"
 
 services:
+
   database:
     image: "postgres:14"
     container_name: "anonymouse_space_db"
+    privileged: true
     volumes:
-      - "./data/db:/var/lib/postgresql/data"
+      - db-data:/var/lib/postgresql/data
+      - type: "bind"
+        source: "./data/init.sql"
+        target: "/docker-entrypoint-initdb.d/init.sql"
     restart: "always"
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_HOST: ${POSTGRES_HOST}
     ports:
-      - "5436:5432"
-  backend:
-    build: "./backend"
-    command: "python manage.py runserver 0.0.0.0:8000"
+      - "${POSTGRES_PORT}:${POSTGRES_PORT}"
+    networks:
+      - "anonymouse_space_net"
+  # Redis
+  redis:
+    image: "redis:alpine"
+    ports:
+      - "6379:6379"
     volumes:
-      - "./backend:/code"
-    ports:
-      - "8001:8000"
+      - "redis-data:/data"
+    networks:
+      - "anonymouse_space_net"
+  # Django
+  backend:
+    image: "anonymouse_space_backend:1"
+    volumes:
+      - type: "bind"
+        source: "./backend"
+        target: "/code"
+    restart: "always"
     depends_on:
       - "database"
+      - "redis"
+    environment:
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_HOST: ${POSTGRES_HOST}
+      POSTGRES_PORT: ${POSTGRES_PORT}
+    ports:
+      - "8000:8000"
+    networks:
+      - "anonymouse_space_net"
+  # React
+  frontend:
+    image: "anonymouse_space_frontend:1"
+    volumes:
+      - type: "bind"
+        source: "./frontend"
+        target: "/usr/src/app/"
+    restart: "always"
+    depends_on:
+      - "database"
+      - "backend"
+    ports:
+      - "3000:3000"
+    networks:
+      - "anonymouse_space_net"
+
+networks:
+  anonymouse_space_net:
+    driver: "bridge"
+
+volumes:
+  db-data:
+  redis-data:

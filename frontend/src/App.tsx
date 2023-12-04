@@ -1,26 +1,49 @@
-import React from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import useWebSocket, { ReadyState } from 'react-use-websocket';
 import logo from './logo.svg';
 import './App.css';
 
 function App() {
+  const socketUrl: string = 'ws://localhost:8000/ws';
+  const [messageHistory, setMessageHistory] = useState<Array<any>>([]);
+  const [visitorCount, setVisitorCount] = useState<number>(0);
+  const [visitorId, setVisitorId] = useState<string>("");
 
-  const socket = new WebSocket('ws://localhost:8000/ws/some_path/');
+  const {
+    sendMessage,
+    sendJsonMessage,
+    lastMessage,
+    readyState
+  } = useWebSocket(socketUrl);
 
-  socket.onopen = () => {
-      console.log('WebSocket connected');
-  };
-  
-  socket.onmessage = (event) => {
-      const message = JSON.parse(event.data);
-      console.log('Received:', message.message);
-  };
-  
-  socket.onclose = () => {
-      console.log('WebSocket closed');
-  };
-  
-  // メッセージを送信
-  socket.send(JSON.stringify({ message: 'Hello, WebSocket!' }));
+  const handleClickSendMessage = useCallback(() => {
+    sendMessage('Hello')
+  }, []);
+  const handleClickSendJsonMessage = useCallback(() => {
+    sendJsonMessage({ msg: 'Hello' })
+  }, [])
+
+  const connectionStatus = {
+    [ReadyState.CONNECTING]: 'Connecting',
+    [ReadyState.OPEN]: 'Open',
+    [ReadyState.CLOSING]: 'Closing',
+    [ReadyState.CLOSED]: 'Closed',
+    [ReadyState.UNINSTANTIATED]: 'Uninstantiated',
+  }
+
+  useEffect(() => {
+    if (lastMessage !== null) {
+      setMessageHistory(prev => prev.concat(lastMessage));
+      const data: any = JSON.parse(lastMessage.data);
+      // WebSocket から受け取った訪問者数を取得
+      if (data.visitor_count !== undefined) {
+        setVisitorCount(data.visitor_count);
+        if (data.visitor_id !== undefined) {
+          setVisitorId(data.visitor_id);
+        }
+      }
+    }
+  }, [lastMessage])
 
   return (
     <div className="App">
@@ -38,6 +61,32 @@ function App() {
           Learn React
         </a>
       </header>
+      
+      <div>
+        <p>ID: {visitorId}</p>
+        <p>ユーザー: {visitorCount}人</p>
+        <button
+          onClick={handleClickSendMessage}
+          disabled={readyState !== ReadyState.OPEN}
+        >
+          Click Me to send 'Hello'
+          </button>
+          <button
+          onClick={handleClickSendJsonMessage}
+          disabled={readyState !== ReadyState.OPEN}
+        >
+          Click Me to send JSON 'Hello'
+        </button>
+        <span>The WebSocket is currently {connectionStatus[readyState]}</span>
+        {lastMessage ? <span>Last Message: {lastMessage.data}</span> : null}
+        <ul>
+          {messageHistory.map((message, i) => (
+            <React.Fragment key={i}>
+              <div>{message ? message.data : null}</div>
+            </React.Fragment>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }
