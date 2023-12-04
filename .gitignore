@@ -3,3 +3,6 @@
 
 # python environment
 .venv/
+
+# Assets
+assets/excel
