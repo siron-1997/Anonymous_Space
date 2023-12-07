@@ -10,8 +10,9 @@ type Props = {
 
 const SunLight: React.FC<Props> = ({ currentWeathers, timePoint }) => {
     const sunLightRef = useRef<any>(null);
+    const sunLightHelper: any = useHelper(sunLightRef, DirectionalLightHelper, 1);
 
-    const currentWeather: any = currentWeathers.filter((w: any) => 
+    const currentWeather: any = currentWeathers?.filter((w: any) => 
        w.main === "Clear" || w.main === "Clouds" || w.main === "Rain" || w.main === "Drizzle" || w.main === "Thunderstorm"
     )[0];
 
@@ -19,11 +20,10 @@ const SunLight: React.FC<Props> = ({ currentWeathers, timePoint }) => {
           halfSize: number = 20;
 
     const color: string = getSunColor(currentWeather, timePoint),
-          intensity: number = getSunIntensity(currentWeather, timePoint);
+          intensity: number = getSunIntensity(currentWeather?.description, timePoint);
 
     useEffect(() => {
         if (sunLightRef) {
-            const sunLightHelper: any = useHelper(sunLightRef, DirectionalLightHelper, 1);
             sunLightHelper.current.visible = false;
         }
     }, [sunLightRef]);

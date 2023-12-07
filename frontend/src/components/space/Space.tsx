@@ -3,13 +3,13 @@ import { Canvas } from "@react-three/fiber";
 import { BakeShadows } from "@react-three/drei";
 import { ReinhardToneMapping } from "three";
 import { ModelViewerLoading } from "../etc";
-import { Clouds, Fog, Lightning, Ocean, Rain, Star, SunLight, WeatherEnvironment } from "./modules";
+import { Clouds, Controls, Fog, Lightning, Ocean, Rain, Stage, Star, SunLight, WeatherEnvironment } from "./modules";
 import axios from "axios";
 import "bootstrap/dist/css/bootstrap.min.css";
 
-type Props = {
-    setIsLoading: React.Dispatch<React.SetStateAction<boolean>>;
-}
+// type Props = {
+//     setIsLoading: React.Dispatch<React.SetStateAction<boolean>>;
+// }
 type Points = {
     lunch: boolean;
     evening: boolean;
@@ -17,21 +17,21 @@ type Points = {
 }
 type TimePoint = "evening" | "night" | "lunch";
 
-const Space: React.FC<Props> = ({ setIsLoading }) => {
+const Space: React.FC = () => {
     const [data, setData] = useState<any>(null);
-    const [timePoint, setTimePoint] = useState<TimePoint>("lunch");
-    const [currentWeathers, setCurrentWeathers] = useState<any>(null);
+    const [timePoint, setTimePoint] = useState<TimePoint>("night");
+    const [currentWeathers, setCurrentWeathers] = useState<any>([]);
     const [isViewerLoading, setIsViewerLoading] = useState<boolean>(false);
 
     const currentData: any = data !== null;
 
     const getCurrentWeather = async (lat: number, lon: number) => {
         try {
-            const res = await axios.post("/api/submit-form", {
+            const res = await axios.post(`${process.env.REACT_APP_BACKEND_DOMAIN_NAME}/get-weather`, {
                 lat: lat,
                 lon: lon,
             });
-            setData(res.data);
+            setData(res?.data);
         } catch (error) {
             setData("default");
             console.log("current weather data error", error);
@@ -88,12 +88,14 @@ const Space: React.FC<Props> = ({ setIsLoading }) => {
             const points: Points = {
                 lunch: currentPoint > endSunrise && currentPoint < startSunset,
                 evening: (currentPoint > startSunrise && currentPoint < endSunrise) || (currentPoint > startSunset && currentPoint < endSunset),
-                night: currentPoint > endSunset || currentPoint < startSunrise;
+                night: currentPoint > endSunset || currentPoint < startSunrise
             }
     
             setTimePoint(points.lunch ? "lunch" : points.evening ? "evening" : "night");
-            setCurrentWeathers(data?.weather ? data.weather : [{ main: "Clear", description: "clear sky" }]);
+            setCurrentWeathers(data?.weather ? data?.weather : [{ main: "Clear", description: "clear sky" }]);
             setIsViewerLoading(true);
+
+            console.log(timePoint)
         }
     }, [data, currentWeathers]);
 
@@ -105,26 +107,33 @@ const Space: React.FC<Props> = ({ setIsLoading }) => {
                     dpr={[1, 2]}
                     gl={{
                         antialias: true,
-                        toneMapping: ReinhardToneMapping,
-                        useLegacyLights: true
+                        toneMapping: ReinhardToneMapping
                     }}
                     camera={{ fov: 45, near: 0.01, far: 200 }}
                     className="w-100 h-100"
                 >
                     {/* 薄曇、散在雲、切雲、厚雲のとき追加。曇り度によって透明度を制御 */}
                     <WeatherEnvironment timePoint={timePoint} />
+                    {/* 霧 */}
+                    <Fog humidity={data?.main?.humidity} timePoint={timePoint} />
                     {/* 太陽 */}
                     <SunLight currentWeathers={currentWeathers} timePoint={timePoint} />
+                    {/* 雨の時、シーンに追加 */}
+                    <Ocean visible={data?.rain !== undefined ? true : true} />
                     {/* 星 */}
                     <Star opacity={data?.clouds?.all} timePoint={timePoint} />
                     {/* 薄曇、散在雲、切雲のときはBrokenCloudでそれ以外はCloud */}
                     <Clouds cloudsAll={data?.clouds?.all} currentWeathers={currentWeathers} timePoint={timePoint} />
                     {/* 雷 */}
                     <Lightning currentWeathers={currentWeathers} />
+                    {/* ステージ */}
+                    <Stage currentWeathers={currentWeathers} timePoint={timePoint} />
                     {/* シャドウベイク */}
                     <BakeShadows />
+                    {/* 開発用コントローラー */}
+                    <Controls />
                 </Canvas>
-                <Rain data={data} currentWeathers={currentWeathers} />
+                {/* <Rain data={data} currentWeathers={currentWeathers} /> */}
             </div>
         </Suspense>
     );

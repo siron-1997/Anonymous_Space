@@ -5,7 +5,7 @@ type Configs = {
     visible: boolean;
 }
 
-const getLightningOccurrence = (currentWeather: any) => {
+const getLightningOccurrence = (description: String) => {
     let currentPower: number;
 
     const configs: Configs = {
@@ -15,7 +15,7 @@ const getLightningOccurrence = (currentWeather: any) => {
         visible: false
     }
 
-    switch (currentWeather.description) {
+    switch (description) {
         // 弱い雷
         case "thunderstorm with light rain":
         case "light thunderstorm":

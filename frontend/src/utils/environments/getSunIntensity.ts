@@ -22,10 +22,10 @@ const setTimePointIntensity = (value: number, timePoint: TimePoint): number => {
     return intensity;
 }
 
-const getSunIntensity = (currentWeather: any, timePoint: TimePoint): number => {
+const getSunIntensity = (description: String, timePoint: TimePoint): number => {
     let sunIntensity: number = 0;
 
-    switch (currentWeather.description) {
+    switch (description) {
         // 雨、雨雲、霧
         case "light rain":
         case "moderate rain":

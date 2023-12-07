@@ -21,8 +21,8 @@ const Clouds: React.FC<Props> = ({ cloudsAll, currentWeathers, timePoint }) => {
         w.main === "Clouds" || w.main === "Rain" || w.main === "Drizzle" || w.main === "Clear"
     )[0];
 
-    const { thin, thick } = setCloudsVisible(currentWeather); // 圧雲と薄雲テクスチャーの表示切り替え
-    const envMapIntensity = getEnvMapIntensity(currentWeather, timePoint, "cloud"); // 環境光の輝度を取得
+    const { thin, thick } = setCloudsVisible(currentWeather?.description); // 圧雲と薄雲テクスチャーの表示切り替え
+    const envMapIntensity = getEnvMapIntensity(currentWeather?.description, timePoint, "cloud"); // 環境光の輝度を取得
 
     const clouds = {
         thin: { // 薄雲
