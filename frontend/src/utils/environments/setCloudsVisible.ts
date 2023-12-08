@@ -3,13 +3,13 @@ type Clouds = {
     thick: boolean;
 }
 
-const setCloudsVisible = (currentWeather: any) => {
+const setCloudsVisible = (description: String) => {
     const clouds: Clouds = {
         thin: false,
         thick: false
     }
 
-    switch (currentWeather.description) {
+    switch (description) {
         // 雨、雨雲、雷、雷雲、霧
         case "light rain":
         case "moderate rain":
@@ -44,6 +44,7 @@ const setCloudsVisible = (currentWeather: any) => {
         // 快晴
         case "clear sky":
             clouds.thick = clouds.thin = false;
+            break
         default:
             break
     }

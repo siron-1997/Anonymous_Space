@@ -1,7 +1,7 @@
 import React, { useEffect } from "react";
 import { useIconSize, useWindowSize } from "../../hooks";
 import { disableScroll } from "../../utils";
-import "bootstrap/dist/css/bootstrap.min.css"
+import "bootstrap/dist/css/bootstrap.min.css";
 
 type Props = {
     isLoading: boolean;

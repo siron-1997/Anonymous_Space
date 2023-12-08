@@ -30,34 +30,37 @@ const Rain: React.FC<Props> = ({ currentWeathers, data }) => {
                 xSpeed: width < BREAK_POINT_MB ? 1.5 : 2,
                 ySpeed: width < BREAK_POINT_MB ? 15 : 20
             });
-
+            // 雨粒の落下速度
             const rainFall: number = data.rain ? data.rain["1h"] * (width < BREAK_POINT_MB ? 180 : 250) : 0;
-    
+            
             if (canvas.getContext) {
                 const ctx = canvas.getContext("2d");
                 const w: number = canvas.width,
                       h: number = canvas.height;
-    
                 ctx.strokeStyle = color;
                 ctx.lineWidth = lineWidth;
                 ctx.lineCap = "round";
-    
                 const init: any = [];
                 const maxParts = rainFall;
-    
+                // 雨粒の位置、速度、長さの値をランダムに生成
                 for (let i: number = 0; i < maxParts; i ++) {
                     const { length } = getRainState({ currentWeather, length: 1.2 });
                     init.push({
                         x: Math.random() * w,
                         y: Math.random() * h,
+<<<<<<< HEAD
                         l: Math.random() * Number(length),
                         xs: - 4 + Math.random() * Number(xSpeed) + 1,
                         ys: Math.random() * 10 + Number(ySpeed)
+=======
+                        l: Math.random() * (length ?? 0),
+                        xs: - 4 + Math.random() * (xSpeed ?? 0)+ 1,
+                        ys: Math.random() * 10 + (ySpeed ?? 0)
+>>>>>>> 35947fa318cb09ae395524ed2982de4359b9d4dd
                     });
                 }
     
                 const particles: any = [];
-    
                 for (let i: number = 0; i < maxParts; i ++) {
                     particles[i] = init[i];
                 }
@@ -77,7 +80,6 @@ const Rain: React.FC<Props> = ({ currentWeathers, data }) => {
     
                 const draw = (): void => {
                     ctx.clearRect(0, 0, w, h);
-    
                     for (let i = 0; i < particles.length; i ++) {
                         const p = particles[i];
                         ctx.beginPath(); // 新しいパスを作成

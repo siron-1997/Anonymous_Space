@@ -16,11 +16,9 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import include, re_path, path
-from room import views
+from . import views
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('', views.publish, name='publish'),
-    re_path(r'^room/', include('room.urls')),
-    re_path(r'^admin/', admin.site.urls),
+    path('get-weather', views.get_weather)
 ]
