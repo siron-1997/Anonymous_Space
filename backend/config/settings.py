@@ -11,6 +11,9 @@ https://docs.djangoproject.com/en/4.2/ref/settings/
 """
 import os
 from pathlib import Path
+from dotenv import load_dotenv
+
+load_dotenv()
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -20,7 +23,9 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/4.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-=m!yj4%5%rkpu+zj^oy3!!lgom_3eqoecr^2!qq!2449$qn@da'
+SECRET_KEY = os.environ['DJANGO_SECRET_KEY']
+# Open Weather Map API Key
+OPEN_WEATHER_MAP_API_KEY = os.environ['OPEN_WEATHER_MAP_API_KEY']
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
@@ -39,20 +44,30 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'room',
     'channels',
-    'daphne'
+    'daphne',
+    'corsheaders'
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
-    'django.middleware.csrf.CsrfViewMiddleware',
+    # 'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'corsheaders.middleware.CorsMiddleware'
 ]
 
 APPEND_SLASH = True
+
+# すべてのオリジンを許可
+# CORS_ALLOW_ALL_ORIGINS = True
+# 許可するオリジンを追加(url: http://localhost:300)
+CORS_ALLOWED_ORIGINS = [
+    'http://localhost:3000',
+    'http://api.openweathermap.org'
+]
 
 CHANNEL_LAYERS = {
     "default": {
