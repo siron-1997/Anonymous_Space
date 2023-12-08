@@ -88,7 +88,7 @@ const Space: React.FC<Props> = ({ setIsLoading }) => {
             const points: Points = {
                 lunch: currentPoint > endSunrise && currentPoint < startSunset,
                 evening: (currentPoint > startSunrise && currentPoint < endSunrise) || (currentPoint > startSunset && currentPoint < endSunset),
-                night: currentPoint > endSunset || currentPoint < startSunrise;
+                night: currentPoint > endSunset || currentPoint < startSunrise
             }
     
             setTimePoint(points.lunch ? "lunch" : points.evening ? "evening" : "night");

@@ -50,9 +50,9 @@ const Rain: React.FC<Props> = ({ currentWeathers, data }) => {
                     init.push({
                         x: Math.random() * w,
                         y: Math.random() * h,
-                        l: Math.random() * length,
-                        xs: - 4 + Math.random() * xSpeed + 1,
-                        ys: Math.random() * 10 + ySpeed
+                        l: Math.random() * Number(length),
+                        xs: - 4 + Math.random() * Number(xSpeed) + 1,
+                        ys: Math.random() * 10 + Number(ySpeed)
                     });
                 }
     
