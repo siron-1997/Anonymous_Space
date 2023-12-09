@@ -3,7 +3,7 @@ import { Canvas } from "@react-three/fiber";
 import { BakeShadows } from "@react-three/drei";
 import { ReinhardToneMapping } from "three";
 import { ModelViewerLoading } from "../etc";
-import { Clouds, Controls, Fog, Lightning, Ocean, Rain, Stage, Star, SunLight, WeatherEnvironment } from "./modules";
+import { Clouds, Controls, Fog, Ghost, Lightning, Ocean, Rain, Stage, Star, SunLight, WeatherEnvironment } from "./modules";
 import axios from "axios";
 import "bootstrap/dist/css/bootstrap.min.css";
 
@@ -126,6 +126,8 @@ const Space: React.FC = () => {
                     <Clouds cloudsAll={data?.clouds?.all} currentWeathers={currentWeathers} timePoint={timePoint} />
                     {/* 雷 */}
                     <Lightning currentWeathers={currentWeathers} />
+                    {/* アバター */}
+                    <Ghost />
                     {/* ステージ */}
                     <Stage currentWeathers={currentWeathers} timePoint={timePoint} />
                     {/* シャドウベイク */}
