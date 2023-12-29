@@ -8,7 +8,7 @@ type Props = {
     timePoint: "evening" | "night" | "lunch";
 }
 
-const Fog: React.FC<Props> = ({ humidity = 0, timePoint }) => {
+const Fog: React.FC<Props> = ({ humidity, timePoint }) => {
     const { width } = useWindowSize();
     const color = getFogColor(timePoint);
 

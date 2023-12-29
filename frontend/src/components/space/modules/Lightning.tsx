@@ -5,17 +5,13 @@ import { PointLight, PointLightHelper } from "three";
 import { getLightningOccurrence } from "../../../utils/environments";
 
 type Props = {
-    currentWeathers: any;
+    description: string;
 }
 
-const Lightning: React.FC<Props> = ({ currentWeathers }) => {
-    const pointLightRef = useRef<any>(null);
-    const pointLightHelper: any = useHelper(pointLightRef, PointLightHelper, 100);
-
-    const currentWeather = currentWeathers.filter((w: any) =>
-        w.main === "Rain" || w.main === "Thunderstorm" || w.main === "Clouds" || w.main === "Drizzle" || w.main === "Clear"
-    )[0];
-    const configs = getLightningOccurrence(currentWeather?.description);
+const Lightning: React.FC<Props> = ({ description }) => {
+    const pointLightRef = useRef<PointLight>(new PointLight());
+    const pointLightHelper = useHelper(pointLightRef, PointLightHelper, 100);
+    const configs = getLightningOccurrence(description);
 
     useFrame((state, _) => {
         state.scene.children.forEach(child => {
@@ -35,7 +31,7 @@ const Lightning: React.FC<Props> = ({ currentWeathers }) => {
     });
 
     useEffect(() => {
-        if (pointLightRef) {
+        if (pointLightHelper.current !== undefined) {
             pointLightHelper.current.visible = false;
         }
     }, [pointLightHelper]);

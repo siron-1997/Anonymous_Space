@@ -1,7 +1,7 @@
+export { default as Avatars } from "./Avatars";
 export { default as Clouds } from "./Clouds";
 export { default as Controls } from "./Controls";
 export { default as Fog } from "./Fog";
-export { default as Ghost } from "./Ghost";
 export { default as Lightning } from "./Lightning";
 export { default as Ocean } from "./Ocean";
 export { default as Rain } from "./Rain";

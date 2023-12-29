@@ -3,11 +3,11 @@ import { BufferGeometry, BufferAttribute, PointsMaterial, Points } from "three";
 import { useIsIos } from "../../../hooks";
 
 type Props = {
-    opacity: number;
+    amount: number;
     timePoint: "evening" | "night" | "lunch";
 }
 
-const Star: React.FC<Props> = ({ opacity, timePoint }) =>  {
+const Star: React.FC<Props> = ({ amount, timePoint }) =>  {
     const isIos = useIsIos();
     const starCount: number = 9500;
     const starGeom: BufferGeometry = new BufferGeometry();
@@ -23,9 +23,9 @@ const Star: React.FC<Props> = ({ opacity, timePoint }) =>  {
 
     const starMaterial: PointsMaterial = new PointsMaterial({
         color: "#FFFFFF",
-        size: timePoint === 'lunch' ? 0 : 0.35,
+        size: timePoint === "lunch" ? 0 : 0.35,
         transparent: true,
-        opacity: isIos ? 100 - opacity :  timePoint === 'night' ? 1 - (opacity / 100) : timePoint === 'evening' ? 0.4 : 0,
+        opacity: isIos ? 100 - amount :  timePoint === "night" ? 1 - (amount / 100) : timePoint === "evening" ? 0.4 : 0,
         fog: false
     });
 

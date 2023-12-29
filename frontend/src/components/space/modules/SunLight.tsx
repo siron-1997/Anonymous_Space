@@ -1,32 +1,28 @@
 import React, { useRef, useEffect } from "react"
 import { useHelper } from "@react-three/drei";
 import { DirectionalLightHelper, DirectionalLight } from "three";
-import { getSunIntensity, getSunColor } from "../../../utils/environments";
+import { getSunIntensity, getSunLightColor } from "../../../utils/environments";
 
 type Props = {
-    currentWeathers: any;
+    description: string;
     timePoint: "evening" | "night" | "lunch";
 }
 
-const SunLight: React.FC<Props> = ({ currentWeathers, timePoint }) => {
-    const sunLightRef = useRef<any>(null);
-    const sunLightHelper: any = useHelper(sunLightRef, DirectionalLightHelper, 1);
-
-    const currentWeather: any = currentWeathers?.filter((w: any) => 
-       w.main === "Clear" || w.main === "Clouds" || w.main === "Rain" || w.main === "Drizzle" || w.main === "Thunderstorm"
-    )[0];
+const SunLight: React.FC<Props> = ({ description, timePoint }) => {
+    const sunLightRef = useRef<DirectionalLight>(new DirectionalLight());
+    const sunLightHelper = useHelper(sunLightRef, DirectionalLightHelper, 1);
 
     const mapSize: number = 512,
           halfSize: number = 20;
 
-    const color: string = getSunColor(currentWeather, timePoint),
-          intensity: number = getSunIntensity(currentWeather?.description, timePoint);
+    const color: string = getSunLightColor(description, timePoint),
+          intensity: number = getSunIntensity(description, timePoint);
 
     useEffect(() => {
-        if (sunLightRef) {
+        if (sunLightHelper.current !== undefined) {
             sunLightHelper.current.visible = false;
         }
-    }, [sunLightRef]);
+    }, [sunLightHelper]);
 
     return (
         <directionalLight

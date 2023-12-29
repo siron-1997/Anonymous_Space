@@ -5,6 +5,7 @@ type WeatherColor = {
     thinCloud: string;
     clearSky: string;
 }
+type TimePoint = "evening" | "night" | "lunch";
 
 const setCurrentWeatherColor = (description: String, timePointColor: WeatherColor) => {
     let color: string = "";
@@ -52,7 +53,7 @@ const setCurrentWeatherColor = (description: String, timePointColor: WeatherColo
     return color;
 }
 
-const getSunLightColor = (description: String, timePoint: "evening" | "night" | "lunch") => {
+const getSunLightColor = (description: String, timePoint: TimePoint) => {
     let sunLightColor: string = "";
 
     switch (timePoint) {

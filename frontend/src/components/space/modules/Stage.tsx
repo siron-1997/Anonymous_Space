@@ -1,27 +1,24 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { useThree } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
+import { RigidBody } from "@react-three/rapier";
 import { Mesh, Color, Texture, MeshStandardMaterial } from "three";
 import { materials } from "../../../data/mountain-materials";
 import { getEnvMapIntensity } from "../../../utils/environments";
 
 type Props = {
-    currentWeathers: any;
+    description: string;
     timePoint: "evening" | "night" | "lunch";
 }
 
-const Stage: React.FC<Props> = ({ currentWeathers, timePoint }) => {
+const Stage: React.FC<Props> = ({ description, timePoint }) => {
+    const groupRef = useRef(null);
     const model = useGLTF("models/gltf/mountain.glb");
     model.scene.name = "mountain";
     const children = [...model.scene.children];
     const { scene } = useThree();
-
-    const currentWeather = currentWeathers.filter((w: any) => 
-        w.main === "Clear" || w.main === "Clouds" || w.main === "Rain" || w.main === "Drizzle" || w.main === "Thunderstorm"
-    )[0];
-
     const environment: any = scene.environment;
-    const envMapIntensity = getEnvMapIntensity(currentWeather, timePoint, "model");
+    const envMapIntensity = getEnvMapIntensity(description, timePoint, "model");
 
     // 環境マップと環境光を設定
     for (const key in materials) {
@@ -93,8 +90,16 @@ const Stage: React.FC<Props> = ({ currentWeathers, timePoint }) => {
     });
 
     return (
-        <group renderOrder={0} name="mountain">
-            <primitive object={model.scene} />
+        <group renderOrder={0} name="mountain" ref={groupRef}>
+            <RigidBody
+                colliders="trimesh"
+                type="kinematicPosition"
+                position={[ 0, 0, 0 ]}
+                restitution={0.2}
+                friction={0}
+            >
+                <primitive object={model.scene} />
+            </RigidBody>
         </group>
     );
 }
