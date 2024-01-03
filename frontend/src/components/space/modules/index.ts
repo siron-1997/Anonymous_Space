@@ -5,6 +5,7 @@ export { default as Fog } from "./Fog";
 export { default as Lightning } from "./Lightning";
 export { default as Ocean } from "./Ocean";
 export { default as Rain } from "./Rain";
+export { default as Section } from "./Section";
 export { default as Stage } from "./Stage";
 export { default as Star } from "./Star";
 export { default as SunLight } from "./SunLight";

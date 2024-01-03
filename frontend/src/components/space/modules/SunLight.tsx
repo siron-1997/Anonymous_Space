@@ -1,11 +1,12 @@
 import React, { useRef, useEffect } from "react"
 import { useHelper } from "@react-three/drei";
 import { DirectionalLightHelper, DirectionalLight } from "three";
-import { getSunIntensity, getSunLightColor } from "../../../utils/environments";
+import { TimePoint } from "@/types";
+import { getSunIntensity, getSunLightColor } from "@/utils/environments";
 
 type Props = {
     description: string;
-    timePoint: "evening" | "night" | "lunch";
+    timePoint: TimePoint;
 }
 
 const SunLight: React.FC<Props> = ({ description, timePoint }) => {

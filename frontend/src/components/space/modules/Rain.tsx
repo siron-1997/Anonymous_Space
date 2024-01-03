@@ -1,7 +1,7 @@
 import React, { useRef, useEffect } from "react";
-import { useWindowSize } from "../../../hooks";
-import { getRainState } from "../../../utils/environments";
-import { BREAK_POINT_MB } from "../../../data/break-points";
+import { useWindowSize } from "@/hooks";
+import { getRainState } from "@/utils/environments";
+import { BREAK_POINT_MB } from "@/data/break-points";
 import "bootstrap/dist/css/bootstrap.min.css";
 
 type Props = {

@@ -2,7 +2,7 @@ import React, { useRef, useEffect } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useHelper } from "@react-three/drei";
 import { PointLight, PointLightHelper } from "three";
-import { getLightningOccurrence } from "../../../utils/environments";
+import { getLightningOccurrence } from "@/utils/environments";
 
 type Props = {
     description: string;

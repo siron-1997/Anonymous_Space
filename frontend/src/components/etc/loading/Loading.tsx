@@ -1,6 +1,5 @@
 import React from "react";
-import { useIconSize } from "../../hooks";
-import "bootstrap/dist/css/bootstrap.min.css";
+import { useIconSize } from "@/hooks";
 
 const Loading: React.FC = () => {
     const iconSize: number = useIconSize(150, 150, 150);

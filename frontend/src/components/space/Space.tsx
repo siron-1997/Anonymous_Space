@@ -1,15 +1,17 @@
 import React, { lazy, useEffect, useState } from "react";
 import { Canvas } from "@react-three/fiber";
-import { BakeShadows } from "@react-three/drei";
 import { ReinhardToneMapping } from "three";
 import axios from "axios";
 import Experience from "./Experience";
-import { initialWeather } from "../../data/initial-weather";
-import "bootstrap/dist/css/bootstrap.min.css";
+import { TimePoint } from "@/types";
+import { getBackgroundColor } from "@/utils/environments";
+import { initialWeather } from "@/data/initial-weather";
 
-type TimePoint = "evening" | "night" | "lunch";
+type Props = {
+    setIsLocked: React.Dispatch<React.SetStateAction<boolean>>;
+}
 
-const Space: React.FC = () => {
+const Space: React.FC<Props> = ({ setIsLocked }) => {
     const [weatherData, setWeatherData] = useState<any>(initialWeather);
     const [timePoint, setTimePoint] = useState<TimePoint>("night");
     /**
@@ -94,22 +96,19 @@ const Space: React.FC = () => {
     }, [weatherData]);
 
     return (
-        <div className="fixed-top vw-100 vh-100">
+        <div className="fixed-top vw-100 vh-100 z-n1">
             <Canvas
                 shadows
                 dpr={[1, 2]}
                 gl={{
                     antialias: true,
-                    toneMapping: ReinhardToneMapping
+                    toneMapping: ReinhardToneMapping  
                 }}
-                camera={{
-                    fov: 45,
-                    near: 0.01,
-                    far: 200
-                }}
+                camera={{ fov: 45, near: 0.01, far: 200 }}
                 className="w-100 h-100"
+                style={{ background: getBackgroundColor(timePoint) }}
             >
-                <Experience weatherData={weatherData} timePoint={timePoint} />
+                <Experience weatherData={weatherData} timePoint={timePoint} setIsLocked={setIsLocked} />
             </Canvas>
         </div>
     );

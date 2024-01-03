@@ -1,59 +1,51 @@
-import React, { useRef, useEffect, useContext } from "react";
+import React, { useRef, useEffect, useContext, useState } from "react";
 import { useThree, useFrame } from "@react-three/fiber";
-import { useGLTF, useAnimations, useKeyboardControls } from "@react-three/drei";
+import { useGLTF, useAnimations, useKeyboardControls, Html } from "@react-three/drei";
 import { RigidBody, useRapier } from "@react-three/rapier";
 import * as THREE from "three";
-import { VisitorContext } from "../../../App";
-import { materials } from "../../../data/avatar-materials";
+import { VisitorContext } from "@/App";
+import { materials } from "@/data/avatar-materials";
 
-type MyId = string;
 type Visitor = {
     channel_name: string;
     id: string;
     position: { x: number, y: number, z: number };
     rotation: { x: number, y: number, z: number };
 }
-type VisitorInfo = Visitor[];
-type LastMessageData = {
-    my_id: MyId;
-    visitor_info: VisitorInfo;
-}
 type SendJsonMessage = any;
-type AvatorProps = {
-    visitor: Visitor;
-}
+type AvatarProps = {
+   visitor: Visitor
+};
 type MyAvatarProps = {
-    id: MyId;
     visitor: Visitor;
     sendJsonMessage: SendJsonMessage;
 }
 
 const Avatars: React.FC = () => {
-    const { lastMessage, sendJsonMessage } = useContext(VisitorContext);
-    const data: LastMessageData = lastMessage.data;
+    const { lastMessageData, sendJsonMessage } = useContext(VisitorContext);
 
     return (
         <>
-            {data?.visitor_info.map((visitor, i) => {
-                data.my_id !== visitor?.id ? (
-                    <Avatar key={i} visitor={visitor} />
-                ) : (
-                    <MyAvatar
-                        key={i}
-                        id={data.my_id}
-                        visitor={visitor}
-                        sendJsonMessage={sendJsonMessage}
-                    />
-                )
+            {lastMessageData?.visitor_info?.map((visitor, i) => {
+                if (lastMessageData?.my_id !== visitor?.id) {
+                    return (
+                        <Avatar key={i} visitor={visitor} />    
+                    );
+                } else {
+                    return (
+                        <MyAvatar key={i} visitor={visitor} sendJsonMessage={sendJsonMessage} />
+                    );
+                }
             })}
         </>
     );
 }
 
-const Avatar: React.FC<AvatorProps> = ({ visitor }) => {
+const Avatar: React.FC<AvatarProps> = ({ visitor }) => {
     const { scene } = useThree();
     // modelの設定
-    const model = useGLTF("models/gltf/ghost.glb");
+    const model = useGLTF("models/gltf/ghost_other.glb");
+    const children = [...model.scene.children];
     // 日時に応じた環境光の輝度情報を取得
     const environment = scene.environment;
     // 環境光と環境マップを設定
@@ -67,19 +59,28 @@ const Avatar: React.FC<AvatorProps> = ({ visitor }) => {
             position={[visitor?.position?.x, visitor?.position?.y, visitor?.position?.z]}
             rotation={[visitor?.rotation?.x, visitor?.rotation?.y, visitor?.rotation?.z]}
         >
+            <Html
+                position={[0, 0.5, 0]}
+                center
+                className="d-flex gap-1 fs-4 fw-bolder"
+            >
+                <span className="text-primary">ID:</span>
+                <span className="text-success">{visitor?.id}</span>
+            </Html>
             <primitive object={model?.scene} scale={0.1} />
         </group>
     );
 }
 
-const MyAvatar: React.FC<MyAvatarProps> = ({ id, visitor, sendJsonMessage }) => {
+const MyAvatar: React.FC<MyAvatarProps> = ({ visitor, sendJsonMessage }) => {
     const bodyRef = useRef<any>(null);
-    const { scene } = useThree();
+    const modelRef = useRef<any>(null);
+    const { scene, camera } = useThree();
     // modelの設定
-    const model = useGLTF("models/gltf/ghost.glb");
+    const model = useGLTF("models/gltf/ghost_me.glb");
     const children = [...model.scene.children];
     // const { actions } = useAnimations(model?.animations, groupRef);
-    const [subscribeKeys, getKeys] = useKeyboardControls()
+    const [subscribeKeys, getKeys] = useKeyboardControls();
     const { rapier, world } = useRapier();
     // 日時に応じた環境光の輝度情報を取得
     const environment = scene.environment;
@@ -87,8 +88,26 @@ const MyAvatar: React.FC<MyAvatarProps> = ({ id, visitor, sendJsonMessage }) => 
     for (const key in materials) {
         materials[key].envMap = environment;
     }
+    // アバターを非表示
+    children.forEach(child => {
+        child.children.forEach(c => {
+            if (c instanceof THREE.Mesh) {
+                c.name = visitor?.id;
+                if (c.name === visitor?.id) {
+                    c.material.transparent = true;
+                    c.material.opacity = 0;
+                    c.material.needsUpdate = true;
+                }
+            }
+        });
+    });
 
-    const jump = () => {
+    // 小数点第3位までを切り捨てる
+    const truncateToThirdDecimalPlace = (num: number): number => {
+        return Math.floor(num * 100) / 100;
+    }
+    // ジャンプ
+    const jump = (): void => {
         const origin = bodyRef.current.translation();
         origin.y -= 0.1;
         const direction = { x: 0, y: 0.2, z: 0 };
@@ -99,10 +118,17 @@ const MyAvatar: React.FC<MyAvatarProps> = ({ id, visitor, sendJsonMessage }) => 
         }
     }
 
+    // 最後のカメラ位置を保存し、数値パラメータを小数点第3位まで切り捨てる
+    let lastCameraPosition: THREE.Vector3 = new THREE.Vector3();
+    lastCameraPosition.copy(camera.position);
+    lastCameraPosition.x = truncateToThirdDecimalPlace(lastCameraPosition.x);
+    lastCameraPosition.y = truncateToThirdDecimalPlace(lastCameraPosition.y);
+    lastCameraPosition.z = truncateToThirdDecimalPlace(lastCameraPosition.z);
+
     useFrame((state, delta) => {
         if (bodyRef.current) {
             const body = bodyRef.current;
-            const bodyPosition = body.current.translation();
+            const bodyPosition = body.translation();
             const cameraPosition = new THREE.Vector3();
             cameraPosition.copy(bodyPosition);
             cameraPosition.y += 0.35;
@@ -137,9 +163,28 @@ const MyAvatar: React.FC<MyAvatarProps> = ({ id, visitor, sendJsonMessage }) => 
             // RigidBodyの向きをカメラの向きに設定
             const quaternion = new THREE.Quaternion();
             quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), angle);
-            body.current.setRotation(quaternion, true);
+            body.setRotation(quaternion, true);
             impulse.applyQuaternion(quaternion);
-            body.current.applyImpulse(impulse);
+            body.applyImpulse(impulse);
+            // 現在のカメラ位置を取得し、数値パラメータを小数点第3位まで切り捨てる
+            const currentCameraPosition = new THREE.Vector3();
+            currentCameraPosition.copy(camera.position);
+            currentCameraPosition.x = truncateToThirdDecimalPlace(currentCameraPosition.x);
+            currentCameraPosition.y = truncateToThirdDecimalPlace(currentCameraPosition.y);
+            currentCameraPosition.z = truncateToThirdDecimalPlace(currentCameraPosition.z);
+            // カメラ位置が更新された場合、最新のカメラ位置を送信
+            if (
+                currentCameraPosition.x !== lastCameraPosition.x ||
+                currentCameraPosition.y !== lastCameraPosition.y ||
+                currentCameraPosition.z !== lastCameraPosition.z
+            ) {
+                console.log("update");
+                // sendJsonMessage({
+                //     position: currentCameraPosition,
+                //     rotation: { x: 0, y: 0, z: 0 }
+                // });
+                lastCameraPosition = currentCameraPosition;
+            }
         }
     });
 
@@ -147,37 +192,13 @@ const MyAvatar: React.FC<MyAvatarProps> = ({ id, visitor, sendJsonMessage }) => 
         const unsubscribeJump = subscribeKeys(
             (state) => state.jump,
             (value) => {
-                if (value) jump()
+                if (value) jump();
             }
         );
         return () => {
-            unsubscribeJump()
+            unsubscribeJump();
         }
     }, []);
-
-    // children.forEach(child => {
-    //     child.children.forEach(c => {
-    //         if (c instanceof Mesh) {
-    //             switch (c.material.name) {
-    //                 case materials.white.name:
-    //                     // materials.white.color = c.material.color;
-    //                     // materials.white.needsUpdate = true;
-    //                     c.material = materials.white;
-    //                     break
-    //                 case materials.black.name:
-    //                     // materials.black.color = c.material.color;
-    //                     // materials.black.needsUpdate = true;
-    //                     c.material = materials.black;
-    //                     break
-    //                 default:
-    //                     break
-    //             }
-    //             c.material.needsUpdate = true;
-    //             c.castShadow = true;
-    //             c.receiveShadow = true;
-    //         }
-    //     });
-    // });
 
     // useEffect(() => {
     //     actions["up_down"]?.play();
@@ -189,7 +210,7 @@ const MyAvatar: React.FC<MyAvatarProps> = ({ id, visitor, sendJsonMessage }) => 
                 ref={bodyRef}
                 colliders="cuboid"
                 canSleep={false}
-                name={id}
+                name={visitor?.id}
                 restitution={0}
                 friction={5}
                 linearDamping={0}
@@ -197,7 +218,7 @@ const MyAvatar: React.FC<MyAvatarProps> = ({ id, visitor, sendJsonMessage }) => 
                 position={[visitor?.position?.x, visitor?.position?.y, visitor?.position?.z]}
                 rotation={[visitor?.rotation?.x, visitor?.rotation?.y, visitor?.rotation?.z]}
             >
-                <primitive object={model?.scene} scale={0.1} />
+                <primitive object={model?.scene} ref={modelRef} name="my avatar" scale={0.1} />
             </RigidBody>
         </group>
     );

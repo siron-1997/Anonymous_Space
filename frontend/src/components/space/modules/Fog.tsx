@@ -1,11 +1,12 @@
 import React from "react";
-import { getFogColor } from "../../../utils/environments";
-import { useWindowSize } from "../../../hooks";
-import { BREAK_POINT_MB } from "../../../data/break-points";
+import { TimePoint } from "@/types";
+import { getFogColor } from "@/utils/environments";
+import { useWindowSize } from "@/hooks";
+import { BREAK_POINT_MB } from "@/data/break-points";
 
 type Props = {
     humidity: number;
-    timePoint: "evening" | "night" | "lunch";
+    timePoint: TimePoint;
 }
 
 const Fog: React.FC<Props> = ({ humidity, timePoint }) => {

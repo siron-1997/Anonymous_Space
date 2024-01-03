@@ -1,0 +1,32 @@
+.pointer_lock_card {
+    background-color: rgba(0, 0, 0, 0.1);
+}
+
+.lock {
+    display: none;
+}
+.unlock {
+    display: flex;
+}
+
+.card {
+    border-radius: 5px;
+    border: 1px solid rgba(248,249,250, 0.5);
+    background-color: rgba(28, 17, 47, 0.4);
+    padding: 60px 0;
+}
+.card p {
+    opacity: 0.85;
+    margin-bottom: 30px;
+}
+
+.start {
+    cursor: pointer;
+    padding: 0 10px;
+    margin: 0 15px 15px 15px;
+    border-bottom: 2px solid rgba(248,249,250, 0.5);
+    transition: all 0.35s;
+}
+.start:hover {
+    margin: 0 30px 15px 30px;
+}

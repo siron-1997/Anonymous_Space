@@ -1,10 +1,11 @@
 import React from "react";
 import { BufferGeometry, BufferAttribute, PointsMaterial, Points } from "three";
-import { useIsIos } from "../../../hooks";
+import { TimePoint } from "@/types";
+import { useIsIos } from "@/hooks";
 
 type Props = {
     amount: number;
-    timePoint: "evening" | "night" | "lunch";
+    timePoint: TimePoint;
 }
 
 const Star: React.FC<Props> = ({ amount, timePoint }) =>  {
@@ -15,8 +16,8 @@ const Star: React.FC<Props> = ({ amount, timePoint }) =>  {
 
     for (let i: number = 0; i < starCount * 3; i += 3) {
         positions[i] = Math.random() * 400 - 200;
-        positions[i + 1] = Math.random() * 500 - 250;
-        positions[i + 2] = Math.random() * 50 - 100;
+        positions[i + 1] = Math.random() * 10 + 30;
+        positions[i + 2] = Math.random() * 500 - 250;
     }
 
     starGeom.setAttribute("position", new BufferAttribute(positions, 3));

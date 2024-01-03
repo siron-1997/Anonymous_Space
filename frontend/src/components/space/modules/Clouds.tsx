@@ -2,14 +2,15 @@ import React from "react";
 import { useThree } from "@react-three/fiber";
 import { RepeatWrapping, MathUtils, Vector3, FrontSide } from "three";
 import { useTexture } from "@react-three/drei";
-import { useIsIos, useWindowSize } from "../../../hooks";
-import { getEnvMapIntensity, setCloudsVisible } from "../../../utils/environments";
-import { BREAK_POINT_MB } from "../../../data/break-points";
+import { TimePoint } from "@/types";
+import { useIsIos, useWindowSize } from "@/hooks";
+import { getEnvMapIntensity, setCloudsVisible } from "@/utils/environments";
+import { BREAK_POINT_MB } from "@/data/break-points";
 
 type Props = {
     amount: number;
     description: string;
-    timePoint: "evening" | "night" | "lunch";
+    timePoint: TimePoint;
 }
 
 const Clouds: React.FC<Props> = ({ amount, description, timePoint }) => {
