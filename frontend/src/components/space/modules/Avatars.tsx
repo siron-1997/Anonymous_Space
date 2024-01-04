@@ -4,6 +4,7 @@ import { useGLTF, useAnimations, useKeyboardControls, Html } from "@react-three/
 import { RigidBody, useRapier } from "@react-three/rapier";
 import * as THREE from "three";
 import { VisitorContext } from "@/App";
+import { avatarInitialState } from "@/data/avatar-initial-state";
 import { materials } from "@/data/avatar-materials";
 
 type Visitor = {
@@ -179,12 +180,14 @@ const MyAvatar: React.FC<MyAvatarProps> = ({ visitor, sendJsonMessage }) => {
                 currentCameraPosition.z !== lastCameraPosition.z
             ) {
                 console.log("update");
-                // sendJsonMessage({
-                //     position: currentCameraPosition,
-                //     rotation: { x: 0, y: 0, z: 0 }
-                // });
+                sendJsonMessage({
+                    channel_name: visitor?.channel_name,
+                    position: currentCameraPosition,
+                    rotation: { x: 0, y: 0, z: 0 }
+                });
                 lastCameraPosition = currentCameraPosition;
             }
+            console.log(body.rotation())
         }
     });
 
@@ -215,8 +218,8 @@ const MyAvatar: React.FC<MyAvatarProps> = ({ visitor, sendJsonMessage }) => {
                 friction={5}
                 linearDamping={0}
                 angularDamping={0}
-                position={[visitor?.position?.x, visitor?.position?.y, visitor?.position?.z]}
-                rotation={[visitor?.rotation?.x, visitor?.rotation?.y, visitor?.rotation?.z]}
+                position={[avatarInitialState.position.x, avatarInitialState.position.y, avatarInitialState.position.z]}
+                rotation={[avatarInitialState.rotation.x, avatarInitialState.rotation.y, avatarInitialState.rotation.z]}
             >
                 <primitive object={model?.scene} ref={modelRef} name="my avatar" scale={0.1} />
             </RigidBody>
