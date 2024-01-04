@@ -2,27 +2,23 @@ import React from "react";
 import { useThree } from "@react-three/fiber";
 import { RepeatWrapping, MathUtils, Vector3, FrontSide } from "three";
 import { useTexture } from "@react-three/drei";
-import { useIsIos, useWindowSize } from "../../../hooks";
-import { getEnvMapIntensity, setCloudsVisible } from "../../../utils/environments";
-import { BREAK_POINT_MB } from "../../../data/break-points";
+import { TimePoint } from "@/types";
+import { useIsIos, useWindowSize } from "@/hooks";
+import { getEnvMapIntensity, setCloudsVisible } from "@/utils/environments";
+import { BREAK_POINT_MB } from "@/data/break-points";
 
 type Props = {
-    cloudsAll: any;
-    currentWeathers: any;
-    timePoint: "evening" | "night" | "lunch";
+    amount: number;
+    description: string;
+    timePoint: TimePoint;
 }
 
-const Clouds: React.FC<Props> = ({ cloudsAll, currentWeathers, timePoint }) => {
+const Clouds: React.FC<Props> = ({ amount, description, timePoint }) => {
     const isIos = useIsIos();
     const { width } = useWindowSize();
     const { scene } = useThree();
-
-    const currentWeather = currentWeathers.filter((w: any) =>
-        w.main === "Clouds" || w.main === "Rain" || w.main === "Drizzle" || w.main === "Clear"
-    )[0];
-
-    const { thin, thick } = setCloudsVisible(currentWeather?.description); // 圧雲と薄雲テクスチャーの表示切り替え
-    const envMapIntensity = getEnvMapIntensity(currentWeather?.description, timePoint, "cloud"); // 環境光の輝度を取得
+    const { thin, thick } = setCloudsVisible(description); // 圧雲と薄雲テクスチャーの表示切り替え
+    const envMapIntensity = getEnvMapIntensity(description, timePoint, "cloud"); // 環境光の輝度を取得
 
     const clouds = {
         thin: { // 薄雲
@@ -69,7 +65,7 @@ const Clouds: React.FC<Props> = ({ cloudsAll, currentWeathers, timePoint }) => {
                     map={clouds.thin.texture}
                     side={FrontSide}
                     transparent={true}
-                    opacity={isIos ? cloudsAll / 100 : cloudsAll / 100}
+                    opacity={isIos ? amount / 100 : amount / 100}
                     envMap={scene.environment}
                     envMapIntensity={width > BREAK_POINT_MB ? envMapIntensity : envMapIntensity + 20}
                     depthTest={true}
@@ -89,7 +85,7 @@ const Clouds: React.FC<Props> = ({ cloudsAll, currentWeathers, timePoint }) => {
                     map={clouds.thick.texture}
                     side={FrontSide}
                     transparent={true}
-                    opacity={isIos ? cloudsAll : cloudsAll / 110}
+                    opacity={isIos ? amount : amount / 110}
                     envMap={scene.environment}
                     envMapIntensity={envMapIntensity}
                     depthTest={true}

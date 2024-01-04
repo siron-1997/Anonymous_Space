@@ -1,1 +1,1 @@
-export { default as ModelViewerLoading } from "./ModelViewerLoading";
+export { Loading } from "./loading";

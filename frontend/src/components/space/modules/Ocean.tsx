@@ -21,9 +21,6 @@ declare global {
     }
 }
 
-type Props = {
-    visible: boolean;
-}
 type WaterConfig = {
     textureWidth: number;
     textureHeight: number;
@@ -36,7 +33,7 @@ type WaterConfig = {
     format: WebGLRenderer;
 }
 
-const Ocean: React.FC<Props> = ({ visible }) => {
+const Ocean: React.FC = () => {
     const waterRef = useRef<any>(null);
     const gl = useThree(state => state.gl);
 
@@ -66,7 +63,7 @@ const Ocean: React.FC<Props> = ({ visible }) => {
     })
 
     return (
-        <group name="water" visible={visible} position-y={- 0.095}>
+        <group name="water" position-y={- 0.095}>
             <water
                 ref={waterRef}
                 args={[geom, config]}

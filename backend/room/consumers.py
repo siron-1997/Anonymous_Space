@@ -8,9 +8,9 @@ logger = logging.getLogger(__name__)
 
 class RoomConsumer(AsyncWebsocketConsumer):
     # 訪問者数
-    visitor_count: int = 0
-    # 訪問者ID
     visitor_id: dict = {}
+    # 訪問者の情報
+    visitor_info: list = []
 
     """
     クライアントがWebSocketに接続したときに実行し、
@@ -19,27 +19,34 @@ class RoomConsumer(AsyncWebsocketConsumer):
     async def connect(self):
         self.room_group_name: str = 'room'
         # ルームグループに参加
-        await self.channel_layer.group_add(
-            self.room_group_name,
-            self.channel_name
-        )
+        await self.channel_layer.group_add(self.room_group_name, self.channel_name)
         # 接続を受け入れる
         await self.accept()
-        # 訪問者数を増やす
-        RoomConsumer.visitor_count += 1
         # 訪問者IDを生成
         RoomConsumer.visitor_id[self.channel_name] = str(uuid.uuid4())[:8]
+        # 訪問者の情報を保存
+        RoomConsumer.visitor_info.append({
+            'channel_name': self.channel_name,                # チャンネル
+            'id': RoomConsumer.visitor_id[self.channel_name], # 訪問者ID
+            'position': { 'x': 0, 'y': 0.3, 'z': 10 },        # 初期位置
+            'rotation': { 'x': 0, 'y': 0, 'z': 0}             # 初期回転
+        })
         # ログ出力
         logger.info(f"{self.channel_name} チャンネルを {self.room_group_name} に追加しました")
-        logger.info(f"訪問者数: {RoomConsumer.visitor_count}")
-        logger.info(f"訪問者ID: {RoomConsumer.visitor_id[self.channel_name]}")
-        # WebSocket に訪問者数と訪問者IDを送信
+        logger.info(f"{RoomConsumer.visitor_id[self.channel_name]}が参加しました")
+        logger.info(f"訪問者数: {len(RoomConsumer.visitor_info)}")
+        logger.info(f"訪問者情報: {RoomConsumer.visitor_info}")
+        # WebSocket に訪問者数と訪問者情報を送信
         await self.send(text_data=json.dumps({
-            'visitor_count': RoomConsumer.visitor_count,
-            'visitor_id': RoomConsumer.visitor_id[self.channel_name]
+            'my_id': RoomConsumer.visitor_id[self.channel_name],
+            'visitor_info': RoomConsumer.visitor_info
         }))
-        # 訪問者数を定期的に送信
-        self.send_visitor_count_task = asyncio.create_task(self.send_visitor_count())
+        # ルームグループに訪問者情報をブロードキャスト
+        await self.channel_layer.group_send(
+            self.room_group_name, {
+                'type': 'broadcast_visitor_all'
+            }
+        )
 
     """
     クライアントがWebSocketから切断したときに呼び出され、
@@ -47,54 +54,58 @@ class RoomConsumer(AsyncWebsocketConsumer):
     """
     async def disconnect(self, close_code):
         # 退出グループ
-        await self.channel_layer.group_discard(
-            self.room_group_name,
-            self.channel_name
-        )
-        # 訪問者数を減らす
-        RoomConsumer.visitor_count -= 1
-        logger.info(f"Visitor count: {RoomConsumer.visitor_count}")
-        # WebSocket に訪問者数を送信
+        await self.channel_layer.group_discard(self.room_group_name, self.channel_name)
+        # 退出者のIDを取得
+        visitor_id: str = next((info['id'] for info in RoomConsumer.visitor_info if info['channel_name'] == self.channel_name), None)
+        # 訪問者情報から退出者を削除
+        RoomConsumer.visitor_info = [info for info in RoomConsumer.visitor_info if info['channel_name'] != self.channel_name]
+        # ログ出力
+        logger.info(f"{self.channel_name} チャンネルを {self.room_group_name} から削除")
+        logger.info(f"{visitor_id}が退出しました")
+        logger.info(f"訪問者数: {len(RoomConsumer.visitor_info)}")
+        logger.info(f"訪問者情報: {RoomConsumer.visitor_info}")
+        # WebSocket に訪問者数と訪問者情報を送信
         await self.send(text_data=json.dumps({
-            'visitor_count': RoomConsumer.visitor_count
+            'my_id': RoomConsumer.visitor_id[self.channel_name],
+            'visitor_info': RoomConsumer.visitor_info
         }))
-        # 訪問者数の送信を停止
-        self.send_visitor_count_task.cancel()
-
-    """
-    訪問者数を定期的に送信
-    """
-    async def send_visitor_count(self):
-        while True:
-            await self.send(text_data=json.dumps({
-                'visitor_count': RoomConsumer.visitor_count
-            }))
-            # 1秒ごとに訪問者数を送信
-            await asyncio.sleep(1)
+        # ルームグループに訪問者情報をブロードキャスト
+        await self.channel_layer.group_send(
+            self.room_group_name, {
+                'type': 'broadcast_visitor_all'
+            }
+        )
 
     """
     クライアントからメッセージを受信したときに実行し、
     受信したメッセージを特定のグループ(room)へ送信
     """
     async def receive(self, text_data):
+        # Jsonデータ読み込み
         text_data_json = json.loads(text_data)
-        message = text_data_json['msg']
-        # ルームグループにメッセージを送信
+        # ログ出力
+        logger.info(f"受信データ: {text_data_json}")
+        position = text_data_json['position']
+        rotation = text_data_json['rotation']
+        # 訪問者の情報を更新
+        for info in RoomConsumer.visitor_info:
+            if info['channel_name'] == self.channel_name:
+                info['position'] = position
+                info['rotation'] = rotation
+                break
+        # ルームグループに訪問者情報をブロードキャスト
         await self.channel_layer.group_send(
             self.room_group_name,
             {
-                'type': 'room_message',
-                'message': message
+                'type': 'broadcast_visitor_all'
             }
         )
-    
+
     """
-    特定のグループからメッセージを受信したときに呼び出され、
-    受信したメッセージをクライアントに送信
+    訪問者情報、訪問者数をブロードキャスト
     """
-    async def room_message(self, event):
-        message = event['message']
-        # WebSocket にメッセージを送信
+    async def broadcast_visitor_all(self, event):
         await self.send(text_data=json.dumps({
-            'message': message
+            'my_id': RoomConsumer.visitor_id[self.channel_name],
+            'visitor_info': RoomConsumer.visitor_info
         }))

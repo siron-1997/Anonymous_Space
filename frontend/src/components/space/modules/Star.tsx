@@ -1,13 +1,14 @@
 import React from "react";
 import { BufferGeometry, BufferAttribute, PointsMaterial, Points } from "three";
-import { useIsIos } from "../../../hooks";
+import { TimePoint } from "@/types";
+import { useIsIos } from "@/hooks";
 
 type Props = {
-    opacity: number;
-    timePoint: "evening" | "night" | "lunch";
+    amount: number;
+    timePoint: TimePoint;
 }
 
-const Star: React.FC<Props> = ({ opacity, timePoint }) =>  {
+const Star: React.FC<Props> = ({ amount, timePoint }) =>  {
     const isIos = useIsIos();
     const starCount: number = 9500;
     const starGeom: BufferGeometry = new BufferGeometry();
@@ -15,17 +16,17 @@ const Star: React.FC<Props> = ({ opacity, timePoint }) =>  {
 
     for (let i: number = 0; i < starCount * 3; i += 3) {
         positions[i] = Math.random() * 400 - 200;
-        positions[i + 1] = Math.random() * 500 - 250;
-        positions[i + 2] = Math.random() * 50 - 100;
+        positions[i + 1] = Math.random() * 10 + 30;
+        positions[i + 2] = Math.random() * 500 - 250;
     }
 
     starGeom.setAttribute("position", new BufferAttribute(positions, 3));
 
     const starMaterial: PointsMaterial = new PointsMaterial({
         color: "#FFFFFF",
-        size: timePoint === 'lunch' ? 0 : 0.35,
+        size: timePoint === "lunch" ? 0 : 0.35,
         transparent: true,
-        opacity: isIos ? 100 - opacity :  timePoint === 'night' ? 1 - (opacity / 100) : timePoint === 'evening' ? 0.4 : 0,
+        opacity: isIos ? 100 - amount :  timePoint === "night" ? 1 - (amount / 100) : timePoint === "evening" ? 0.4 : 0,
         fog: false
     });
 

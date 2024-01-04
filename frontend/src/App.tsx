@@ -1,14 +1,39 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useEffect, useCallback, useState, Suspense } from 'react';
 import useWebSocket, { ReadyState } from 'react-use-websocket';
-import { Space } from "./components/space";
-import logo from './logo.svg';
+import { Loading } from "@/components/etc";
+import { Space } from "@/components/space";
+import { PointerLockCard, Interface, Layout, SessionStatus } from "@/components/common";
+import { initialLastMessageData } from "@/data/initial-last-message";
+import "bootstrap/dist/css/bootstrap.min.css";
 import './App.css';
 
-function App() {
+type My_Id = string;
+type Visitor = {
+  channel_name: string;
+  id: string;
+  position: { x: number, y: number, z: number };
+  rotation: { x: number, y: number, z: number };
+}
+type VisitorInfo = Visitor[];
+type LastMessageData = {
+  my_id: My_Id;
+  visitor_info: VisitorInfo;
+}
+type SendJsonMessage = any;
+type Context = {
+  lastMessageData: LastMessageData;
+  sendJsonMessage: SendJsonMessage;
+}
+
+export const VisitorContext = React.createContext<Context>({
+  lastMessageData: initialLastMessageData,
+  sendJsonMessage: null
+});
+
+const App: React.FC = () => {
+  const [isLocked, setIsLocked] = useState<boolean>(false);
+  // webSocketパス
   const socketUrl: string = 'ws://localhost:8000/ws';
-  const [messageHistory, setMessageHistory] = useState<Array<any>>([]);
-  const [visitorCount, setVisitorCount] = useState<number>(0);
-  const [visitorId, setVisitorId] = useState<string>("");
 
   const {
     sendMessage,
@@ -16,13 +41,6 @@ function App() {
     lastMessage,
     readyState
   } = useWebSocket(socketUrl);
-
-  const handleClickSendMessage = useCallback(() => {
-    sendMessage('Hello')
-  }, []);
-  const handleClickSendJsonMessage = useCallback(() => {
-    sendJsonMessage({ msg: 'Hello' })
-  }, [])
 
   const connectionStatus = {
     [ReadyState.CONNECTING]: 'Connecting',
@@ -33,62 +51,37 @@ function App() {
   }
 
   useEffect(() => {
-    if (lastMessage !== null) {
-      setMessageHistory(prev => prev.concat(lastMessage));
-      const data: any = JSON.parse(lastMessage.data);
-      // WebSocket から受け取った訪問者数を取得
-      if (data.visitor_count !== undefined) {
-        setVisitorCount(data.visitor_count);
-        if (data.visitor_id !== undefined) {
-          setVisitorId(data.visitor_id);
-        }
+    if (process.env.NODE_ENV === "development") {
+      console.log(`接続ステータス: ${connectionStatus[readyState]}`);
+    }
+  }, [connectionStatus[readyState]]);
+
+  useEffect(() => {
+    if (process.env.NODE_ENV === "development") {
+      if (lastMessage !== null) {
+        const data: any = JSON.parse(lastMessage?.data);
+        console.log("訪問者数: " + data?.visitor_info?.length);
+        console.log("訪問者の情報:", data?.visitor_info);
       }
     }
-  }, [lastMessage])
+  }, [lastMessage]);
 
   return (
     <div className="App">
-      <Space />
-      {/* <header className="App-header">
-        <img src={logo} className="App-logo" alt="logo" />
-        <p>
-          Edit <code>src/App.tsx</code> and save to reload.
-        </p>
-        <a
-          className="App-link"
-          href="https://reactjs.org"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Learn React
-        </a>
-      </header>
-      
-      <div>
-        <p>ID: {visitorId}</p>
-        <p>ユーザー: {visitorCount}人</p>
-        <button
-          onClick={handleClickSendMessage}
-          disabled={readyState !== ReadyState.OPEN}
-        >
-          Click Me to send 'Hello'
-          </button>
-          <button
-          onClick={handleClickSendJsonMessage}
-          disabled={readyState !== ReadyState.OPEN}
-        >
-          Click Me to send JSON 'Hello'
-        </button>
-        <span>The WebSocket is currently {connectionStatus[readyState]}</span>
-        {lastMessage ? <span>Last Message: {lastMessage.data}</span> : null}
-        <ul>
-          {messageHistory.map((message, i) => (
-            <React.Fragment key={i}>
-              <div>{message ? message.data : null}</div>
-            </React.Fragment>
-          ))}
-        </ul>
-      </div> */}
+      <Suspense fallback={<Loading />}>
+        <Layout isLocked={isLocked}>
+          {lastMessage && (
+            <VisitorContext.Provider
+              value={{ lastMessageData: JSON.parse(lastMessage?.data), sendJsonMessage }}
+            >
+              <Space setIsLocked={setIsLocked} />
+              <Interface isLocked={isLocked} />
+              <SessionStatus isLocked={isLocked} />
+              <PointerLockCard isLocked={isLocked} />
+            </VisitorContext.Provider>
+          )}
+        </Layout>
+      </Suspense>
     </div>
   );
 }
