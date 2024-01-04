@@ -1,0 +1,11 @@
+.session_status {
+    transition: all 0.5s;
+}
+
+.lock {
+    margin-top: 0;
+}
+
+.unlock {
+    margin-top: 70px;
+}

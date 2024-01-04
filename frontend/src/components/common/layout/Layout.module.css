@@ -1,0 +1,30 @@
+/* ヘッダー */
+.header {
+    height: 70px;
+    background-color: rgba(33,37,41, 0.75);
+    transition: all 0.5s;
+}
+
+.header_lock {
+    top: -70px;
+}
+.header_unlock {
+    top: 0;
+}
+
+/* フッター */
+.footer {
+    height: 85px;
+    background-color: #1C112F;
+    transition: all 0.5s;
+}
+.footer_lock {
+    bottom: -85px;
+}
+.footer_unlock {
+    bottom: 0;
+}
+
+.sns_list li {
+    list-style: none;
+}
