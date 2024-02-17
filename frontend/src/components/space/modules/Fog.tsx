@@ -23,4 +23,4 @@ const Fog: React.FC<Props> = ({ humidity, timePoint }) => {
     );
 }
 
-export default Fog;
+export default React.memo(Fog);

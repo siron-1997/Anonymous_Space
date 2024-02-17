@@ -50,21 +50,21 @@ const App: React.FC = () => {
     [ReadyState.UNINSTANTIATED]: 'Uninstantiated',
   }
 
-  useEffect(() => {
-    if (process.env.NODE_ENV === "development") {
-      console.log(`接続ステータス: ${connectionStatus[readyState]}`);
-    }
-  }, [connectionStatus[readyState]]);
+  // useEffect(() => {
+  //   if (process.env.NODE_ENV === "development") {
+  //     console.log(`接続ステータス: ${connectionStatus[readyState]}`);
+  //   }
+  // }, [connectionStatus[readyState]]);
 
-  useEffect(() => {
-    if (process.env.NODE_ENV === "development") {
-      if (lastMessage !== null) {
-        const data: any = JSON.parse(lastMessage?.data);
-        console.log("訪問者数: " + data?.visitor_info?.length);
-        console.log("訪問者の情報:", data?.visitor_info);
-      }
-    }
-  }, [lastMessage]);
+  // useEffect(() => {
+  //   if (process.env.NODE_ENV === "development") {
+  //     if (lastMessage !== null) {
+  //       const data: any = JSON.parse(lastMessage?.data);
+  //       console.log("訪問者数: " + data?.visitor_info?.length);
+  //       console.log("訪問者の情報:", data?.visitor_info);
+  //     }
+  //   }
+  // }, [lastMessage]);
 
   return (
     <div className="App">

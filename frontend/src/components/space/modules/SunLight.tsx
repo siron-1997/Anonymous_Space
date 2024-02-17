@@ -45,4 +45,4 @@ const SunLight: React.FC<Props> = ({ description, timePoint }) => {
     );
 }
 
-export default SunLight;
+export default React.memo(SunLight);

@@ -25,19 +25,20 @@ const Star: React.FC<Props> = ({ amount, timePoint }) =>  {
     const starMaterial: PointsMaterial = new PointsMaterial({
         color: "#FFFFFF",
         size: timePoint === "lunch" ? 0 : 0.35,
-        transparent: true,
+        transparent: false,
         opacity: isIos ? 100 - amount :  timePoint === "night" ? 1 - (amount / 100) : timePoint === "evening" ? 0.4 : 0,
         fog: false
     });
 
     const star: Points = new Points(starGeom, starMaterial);
     star.name = "star";
+    star.frustumCulled = false;
 
     return (
-        <group renderOrder={1}>
+        <group>
             <primitive object={star} />
         </group>
     );
 }
 
-export default Star;
+export default React.memo(Star);

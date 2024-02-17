@@ -8,7 +8,7 @@ const Section: React.FC = () => {
             <Text
                 fontSize={1}
                 color="white"
-                position={[ - 8, 6, 2 ]}
+                position={[ - 8, 4, 2 ]}
                 rotation={[ 0, MathUtils.degToRad(35), 0 ]}
                 maxWidth={3}
             >
@@ -18,4 +18,4 @@ const Section: React.FC = () => {
     );
 }
 
-export default Section;
+export default React.memo(Section);

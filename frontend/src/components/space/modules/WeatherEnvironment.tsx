@@ -14,7 +14,7 @@ const WeatherEnvironment: React.FC<Props> = ({ timePoint }) => {
     return (
         <Environment background={true}>
             <mesh name="env cube">
-                <boxGeometry args={[200, 200, 200]} />
+                <boxGeometry args={[300, 300, 300]} />
                 <meshBasicMaterial
                     color={color}
                     side={BackSide}
@@ -26,4 +26,4 @@ const WeatherEnvironment: React.FC<Props> = ({ timePoint }) => {
     );
 }
 
-export default WeatherEnvironment;
+export default React.memo(WeatherEnvironment);

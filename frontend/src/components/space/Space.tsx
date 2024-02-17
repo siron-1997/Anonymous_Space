@@ -15,7 +15,7 @@ const Space: React.FC<Props> = ({ setIsLocked }) => {
     const [weatherData, setWeatherData] = useState<any>(initialWeather);
     const [timePoint, setTimePoint] = useState<TimePoint>("night");
     /**
-     * Open Weather Map API の Current Wather Data 情報を取得
+     * Open Weather Map API の Current Weather Data 情報を取得
      * 取得に失敗した際は、デフォルトデータを挿入
      */
     const getCurrentWeather = async (lat: number, lon: number) => {
@@ -102,9 +102,9 @@ const Space: React.FC<Props> = ({ setIsLocked }) => {
                 dpr={[1, 2]}
                 gl={{
                     antialias: true,
-                    toneMapping: ReinhardToneMapping  
+                    toneMapping: ReinhardToneMapping
                 }}
-                camera={{ fov: 45, near: 0.01, far: 200 }}
+                camera={{ fov: 45, near: 0.01, far: 400 }}
                 className="w-100 h-100"
                 style={{ background: getBackgroundColor(timePoint) }}
             >

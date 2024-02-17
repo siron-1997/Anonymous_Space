@@ -43,10 +43,10 @@ const Avatars: React.FC = () => {
 }
 
 const Avatar: React.FC<AvatarProps> = ({ visitor }) => {
+    const avatorRef = useRef<any>(null);
     const { scene } = useThree();
     // modelの設定
     const model = useGLTF("models/gltf/ghost_other.glb");
-    const children = [...model.scene.children];
     // 日時に応じた環境光の輝度情報を取得
     const environment = scene.environment;
     // 環境光と環境マップを設定
@@ -54,11 +54,18 @@ const Avatar: React.FC<AvatarProps> = ({ visitor }) => {
         materials[key].envMap = environment;
     }
 
+    useFrame(() => {
+        if (avatorRef) {
+            const avator = avatorRef.current as THREE.Group;
+            avator.rotation.y = visitor?.rotation.y;
+            console.log(visitor?.rotation)
+        }
+    });
+
     return (
         <group
             name={visitor?.id}
             position={[visitor?.position?.x, visitor?.position?.y, visitor?.position?.z]}
-            rotation={[visitor?.rotation?.x, visitor?.rotation?.y, visitor?.rotation?.z]}
         >
             <Html
                 position={[0, 0.5, 0]}
@@ -68,7 +75,7 @@ const Avatar: React.FC<AvatarProps> = ({ visitor }) => {
                 <span className="text-primary">ID:</span>
                 <span className="text-success">{visitor?.id}</span>
             </Html>
-            <primitive object={model?.scene} scale={0.1} />
+            <primitive object={model?.scene} scale={0.1} ref={avatorRef} name="ghost"  />
         </group>
     );
 }
@@ -103,9 +110,9 @@ const MyAvatar: React.FC<MyAvatarProps> = ({ visitor, sendJsonMessage }) => {
         });
     });
 
-    // 小数点第3位までを切り捨てる
+    // 小数点第2位までを切り捨てる
     const truncateToThirdDecimalPlace = (num: number): number => {
-        return Math.floor(num * 100) / 100;
+        return Math.floor(num * 1000) / 1000;
     }
     // ジャンプ
     const jump = (): void => {
@@ -125,6 +132,12 @@ const MyAvatar: React.FC<MyAvatarProps> = ({ visitor, sendJsonMessage }) => {
     lastCameraPosition.x = truncateToThirdDecimalPlace(lastCameraPosition.x);
     lastCameraPosition.y = truncateToThirdDecimalPlace(lastCameraPosition.y);
     lastCameraPosition.z = truncateToThirdDecimalPlace(lastCameraPosition.z);
+    // 最後のカメラアングルを保存し、数値パラメータを小数点第3位まで切り捨てる
+    let lastCameraRotation: THREE.Euler = new THREE.Euler();
+    lastCameraRotation.copy(camera.rotation);
+    lastCameraRotation.x = truncateToThirdDecimalPlace(lastCameraPosition.x);
+    lastCameraRotation.y = truncateToThirdDecimalPlace(lastCameraPosition.y);
+    lastCameraRotation.z = truncateToThirdDecimalPlace(lastCameraPosition.z);
 
     useFrame((state, delta) => {
         if (bodyRef.current) {
@@ -173,21 +186,34 @@ const MyAvatar: React.FC<MyAvatarProps> = ({ visitor, sendJsonMessage }) => {
             currentCameraPosition.x = truncateToThirdDecimalPlace(currentCameraPosition.x);
             currentCameraPosition.y = truncateToThirdDecimalPlace(currentCameraPosition.y);
             currentCameraPosition.z = truncateToThirdDecimalPlace(currentCameraPosition.z);
+            // 現在のカメラアングルを取得し、数値パラメータを小数点第3位まで切り捨てる
+            const currentCameraRotation = new THREE.Euler();
+            currentCameraRotation.copy(camera.rotation);
+            currentCameraRotation.x = truncateToThirdDecimalPlace(currentCameraRotation.x);
+            currentCameraRotation.y = truncateToThirdDecimalPlace(currentCameraRotation.y);
+            currentCameraRotation.z = truncateToThirdDecimalPlace(currentCameraRotation.z);
             // カメラ位置が更新された場合、最新のカメラ位置を送信
             if (
                 currentCameraPosition.x !== lastCameraPosition.x ||
                 currentCameraPosition.y !== lastCameraPosition.y ||
-                currentCameraPosition.z !== lastCameraPosition.z
+                currentCameraPosition.z !== lastCameraPosition.z ||
+                currentCameraRotation.x !== lastCameraRotation.x ||
+                currentCameraRotation.y !== lastCameraRotation.y ||
+                currentCameraRotation.z !== lastCameraRotation.z
             ) {
-                console.log("update");
                 sendJsonMessage({
                     channel_name: visitor?.channel_name,
                     position: currentCameraPosition,
-                    rotation: { x: 0, y: 0, z: 0 }
+                    rotation: {
+                        x: currentCameraRotation.x, y: currentCameraRotation.y, z: currentCameraRotation.z
+                    }
                 });
                 lastCameraPosition = currentCameraPosition;
+                lastCameraRotation = currentCameraRotation;
             }
-            console.log(body.rotation())
+            // console.log(currentCameraRotation)
+            // console.log(body.rotation())
+            // console.log(camera.rotation)
         }
     });
 

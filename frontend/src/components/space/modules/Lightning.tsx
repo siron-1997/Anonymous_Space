@@ -51,4 +51,4 @@ const Lightning: React.FC<Props> = ({ description }) => {
     );
 }
 
-export default Lightning;
+export default React.memo(Lightning);

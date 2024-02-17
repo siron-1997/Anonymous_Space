@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useRef } from "react";
 import { useThree } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import { RigidBody } from "@react-three/rapier";
@@ -91,7 +91,7 @@ const Stage: React.FC<Props> = ({ description, timePoint }) => {
     });
 
     return (
-        <group renderOrder={0} name="mountain" ref={groupRef}>
+        <group name="mountain" ref={groupRef}>
             <RigidBody
                 colliders="trimesh"
                 type="kinematicPosition"
@@ -105,4 +105,4 @@ const Stage: React.FC<Props> = ({ description, timePoint }) => {
     );
 }
 
-export default Stage;
+export default React.memo(Stage);

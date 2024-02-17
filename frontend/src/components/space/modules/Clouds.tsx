@@ -1,6 +1,6 @@
 import React from "react";
 import { useThree } from "@react-three/fiber";
-import { RepeatWrapping, MathUtils, Vector3, FrontSide } from "three";
+import { RepeatWrapping, MathUtils, Vector3, FrontSide ,DoubleSide } from "three";
 import { useTexture } from "@react-three/drei";
 import { TimePoint } from "@/types";
 import { useIsIos, useWindowSize } from "@/hooks";
@@ -30,11 +30,11 @@ const Clouds: React.FC<Props> = ({ amount, description, timePoint }) => {
                 }
             ),
             scale: width > BREAK_POINT_MB ? 1 : 0.9, // デバイスに応じてスケールを切り替え
-            position: width > BREAK_POINT_MB ? new Vector3(0, - 0.5, - 41) : new Vector3(- 5, 18, 10), // デバイスに応じて位置を切り替え
+            position: width > BREAK_POINT_MB ? new Vector3(0, 7.5, - 20) : new Vector3(- 5, 18, 10), // デバイスに応じて位置を切り替え
             rotation: width > BREAK_POINT_MB ?
-                [MathUtils.degToRad(75), 0, 0] as [number, number, number]
+                [MathUtils.degToRad(90), 0, 0] as [number, number, number]
             :
-                [MathUtils.degToRad(55), 0, MathUtils.degToRad(180)] as [number, number, number] // デバイスに応じて角度を切り替え
+                [MathUtils.degToRad(90), 0, MathUtils.degToRad(180)] as [number, number, number] // デバイスに応じて角度を切り替え
         },
         thick: { // 厚雲
             texture: useTexture(
@@ -46,34 +46,36 @@ const Clouds: React.FC<Props> = ({ amount, description, timePoint }) => {
             ),
             scale: width > BREAK_POINT_MB ? 1.3 : 2, // デバイスに応じてスケールを切り替え
             position: new Vector3(0, 5.3, - 10),
-            rotation: [MathUtils.degToRad(75), 0, MathUtils.degToRad(- 90)] as [number, number, number]
+            rotation: [MathUtils.degToRad(90), 0, MathUtils.degToRad(- 90)] as [number, number, number]
         }
     }
 
     return (
-        <group name="clouds" renderOrder={2}>
+        <group name="clouds">
             {/* 薄雲 */}
             <mesh
+                frustumCulled={false}
                 scale={clouds.thin.scale}
                 position={clouds.thin.position}
                 rotation={clouds.thin.rotation}
                 visible={thin}
                 name="thin cloud"
             >
-                <planeGeometry args={[85, 85]} />
+                <planeGeometry args={[95, 95]} />
                 <meshStandardMaterial
                     map={clouds.thin.texture}
-                    side={FrontSide}
+                    side={DoubleSide}
                     transparent={true}
                     opacity={isIos ? amount / 100 : amount / 100}
                     envMap={scene.environment}
                     envMapIntensity={width > BREAK_POINT_MB ? envMapIntensity : envMapIntensity + 20}
-                    depthTest={true}
-                    depthWrite={true}
+                    // depthTest={true}
+                    // depthWrite={true}
                 />
             </mesh>
             {/* 厚雲 */}
             <mesh
+                frustumCulled={false}
                 scale={clouds.thick.scale}
                 position={clouds.thick.position}
                 rotation={clouds.thick.rotation}
@@ -96,4 +98,4 @@ const Clouds: React.FC<Props> = ({ amount, description, timePoint }) => {
     );
 }
 
-export default Clouds;
+export default React.memo(Clouds);
