@@ -4,24 +4,12 @@ import { Loading } from "@/components/etc";
 import { Space } from "@/components/space";
 import { PointerLockCard, Interface, Layout, SessionStatus } from "@/components/common";
 import { initialLastMessageData } from "@/data/initial-last-message";
+import { SendJsonMessage, LastMessage } from "@/types/websocket";
 import "bootstrap/dist/css/bootstrap.min.css";
 import './App.css';
 
-type My_Id = string;
-type Visitor = {
-  channel_name: string;
-  id: string;
-  position: { x: number, y: number, z: number };
-  rotation: { x: number, y: number, z: number };
-}
-type VisitorInfo = Visitor[];
-type LastMessageData = {
-  my_id: My_Id;
-  visitor_info: VisitorInfo;
-}
-type SendJsonMessage = any;
 type Context = {
-  lastMessageData: LastMessageData;
+  lastMessageData: LastMessage;
   sendJsonMessage: SendJsonMessage;
 }
 

@@ -3,7 +3,7 @@ import { Canvas } from "@react-three/fiber";
 import { ReinhardToneMapping } from "three";
 import axios from "axios";
 import Experience from "./Experience";
-import { TimePoint } from "@/types";
+import { TimePoint } from "@/types/weather";
 import { getBackgroundColor } from "@/utils/environments";
 import { initialWeather } from "@/data/initial-weather";
 

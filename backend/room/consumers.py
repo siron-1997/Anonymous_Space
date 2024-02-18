@@ -29,7 +29,7 @@ class RoomConsumer(AsyncWebsocketConsumer):
             'channel_name': self.channel_name,                # チャンネル
             'id': RoomConsumer.visitor_id[self.channel_name], # 訪問者ID
             'position': { 'x': 0, 'y': 0.3, 'z': 10 },        # 初期位置
-            'rotation': { 'x': 0, 'y': 0, 'z': 0}             # 初期回転
+            'quaternion': { 'x': 0, 'y': 0, 'z': 0, 'w': 0 }  # 初期回転
         })
         # ログ出力
         logger.info(f"{self.channel_name} チャンネルを {self.room_group_name} に追加しました")
@@ -86,12 +86,12 @@ class RoomConsumer(AsyncWebsocketConsumer):
         # ログ出力
         logger.info(f"受信データ: {text_data_json}")
         position = text_data_json['position']
-        rotation = text_data_json['rotation']
+        quaternion = text_data_json['quaternion']
         # 訪問者の情報を更新
         for info in RoomConsumer.visitor_info:
             if info['channel_name'] == self.channel_name:
                 info['position'] = position
-                info['rotation'] = rotation
+                info['quaternion'] = quaternion
                 break
         # ルームグループに訪問者情報をブロードキャスト
         await self.channel_layer.group_send(

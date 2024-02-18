@@ -1,22 +1,16 @@
-import React, { useRef, useEffect, useContext, useState } from "react";
+import React, { useRef, useEffect, useContext } from "react";
 import { useThree, useFrame } from "@react-three/fiber";
-import { useGLTF, useAnimations, useKeyboardControls, Html } from "@react-three/drei";
+import { useGLTF, useKeyboardControls, Html } from "@react-three/drei";
 import { RigidBody, useRapier } from "@react-three/rapier";
 import * as THREE from "three";
 import { VisitorContext } from "@/App";
 import { avatarInitialState } from "@/data/avatar-initial-state";
 import { materials } from "@/data/avatar-materials";
+import { Visitor, SendJsonMessage } from "@/types/websocket";
 
-type Visitor = {
-    channel_name: string;
-    id: string;
-    position: { x: number, y: number, z: number };
-    rotation: { x: number, y: number, z: number };
-}
-type SendJsonMessage = any;
 type AvatarProps = {
-   visitor: Visitor
-};
+    visitor: Visitor;
+}
 type MyAvatarProps = {
     visitor: Visitor;
     sendJsonMessage: SendJsonMessage;
@@ -30,7 +24,7 @@ const Avatars: React.FC = () => {
             {lastMessageData?.visitor_info?.map((visitor, i) => {
                 if (lastMessageData?.my_id !== visitor?.id) {
                     return (
-                        <Avatar key={i} visitor={visitor} />    
+                        <Avatar key={i} visitor={visitor} />
                     );
                 } else {
                     return (
@@ -53,12 +47,14 @@ const Avatar: React.FC<AvatarProps> = ({ visitor }) => {
     for (const key in materials) {
         materials[key].envMap = environment;
     }
+    // アバターの回転を設定
+    const quaternion = new THREE.Quaternion(visitor?.quaternion?.x, visitor?.quaternion?.y, visitor?.quaternion?.z, visitor?.quaternion?.w);
 
     useFrame(() => {
         if (avatorRef) {
             const avator = avatorRef.current as THREE.Group;
-            avator.rotation.y = visitor?.rotation.y;
-            console.log(visitor?.rotation)
+            quaternion.set(visitor?.quaternion?.x, visitor?.quaternion?.y, visitor?.quaternion?.z, visitor?.quaternion?.w);
+            avator.quaternion.copy(quaternion);
         }
     });
 
@@ -93,9 +89,7 @@ const MyAvatar: React.FC<MyAvatarProps> = ({ visitor, sendJsonMessage }) => {
     // 日時に応じた環境光の輝度情報を取得
     const environment = scene.environment;
     // 環境光と環境マップを設定
-    for (const key in materials) {
-        materials[key].envMap = environment;
-    }
+    for (const key in materials) materials[key].envMap = environment;
     // アバターを非表示
     children.forEach(child => {
         child.children.forEach(c => {
@@ -110,10 +104,14 @@ const MyAvatar: React.FC<MyAvatarProps> = ({ visitor, sendJsonMessage }) => {
         });
     });
 
-    // 小数点第2位までを切り捨てる
-    const truncateToThirdDecimalPlace = (num: number): number => {
-        return Math.floor(num * 1000) / 1000;
+    // 小数点第2以下を切捨てたカメラ位置を返却
+    const cameraPositionTruncateDecimal = (position: THREE.Vector3): THREE.Vector3 => {
+        const x = Math.floor(position.x * 1000) / 1000,
+              y = Math.floor(position.y * 1000) / 1000,
+              z = Math.floor(position.z * 1000) / 1000;
+        return new THREE.Vector3(x, y, z);
     }
+
     // ジャンプ
     const jump = (): void => {
         const origin = bodyRef.current.translation();
@@ -126,18 +124,11 @@ const MyAvatar: React.FC<MyAvatarProps> = ({ visitor, sendJsonMessage }) => {
         }
     }
 
-    // 最後のカメラ位置を保存し、数値パラメータを小数点第3位まで切り捨てる
+    // 最後のカメラ位置を保存
     let lastCameraPosition: THREE.Vector3 = new THREE.Vector3();
-    lastCameraPosition.copy(camera.position);
-    lastCameraPosition.x = truncateToThirdDecimalPlace(lastCameraPosition.x);
-    lastCameraPosition.y = truncateToThirdDecimalPlace(lastCameraPosition.y);
-    lastCameraPosition.z = truncateToThirdDecimalPlace(lastCameraPosition.z);
-    // 最後のカメラアングルを保存し、数値パラメータを小数点第3位まで切り捨てる
-    let lastCameraRotation: THREE.Euler = new THREE.Euler();
-    lastCameraRotation.copy(camera.rotation);
-    lastCameraRotation.x = truncateToThirdDecimalPlace(lastCameraPosition.x);
-    lastCameraRotation.y = truncateToThirdDecimalPlace(lastCameraPosition.y);
-    lastCameraRotation.z = truncateToThirdDecimalPlace(lastCameraPosition.z);
+    lastCameraPosition.copy(cameraPositionTruncateDecimal(camera.position));
+    // カメラ向き設定用
+    const quaternion = new THREE.Quaternion();
 
     useFrame((state, delta) => {
         if (bodyRef.current) {
@@ -175,45 +166,22 @@ const MyAvatar: React.FC<MyAvatarProps> = ({ visitor, sendJsonMessage }) => {
             }
             // メッシュのローカル座標系にインパルスを適用
             // RigidBodyの向きをカメラの向きに設定
-            const quaternion = new THREE.Quaternion();
             quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), angle);
             body.setRotation(quaternion, true);
             impulse.applyQuaternion(quaternion);
             body.applyImpulse(impulse);
-            // 現在のカメラ位置を取得し、数値パラメータを小数点第3位まで切り捨てる
+            // 現在のカメラ位置を取得
             const currentCameraPosition = new THREE.Vector3();
-            currentCameraPosition.copy(camera.position);
-            currentCameraPosition.x = truncateToThirdDecimalPlace(currentCameraPosition.x);
-            currentCameraPosition.y = truncateToThirdDecimalPlace(currentCameraPosition.y);
-            currentCameraPosition.z = truncateToThirdDecimalPlace(currentCameraPosition.z);
-            // 現在のカメラアングルを取得し、数値パラメータを小数点第3位まで切り捨てる
-            const currentCameraRotation = new THREE.Euler();
-            currentCameraRotation.copy(camera.rotation);
-            currentCameraRotation.x = truncateToThirdDecimalPlace(currentCameraRotation.x);
-            currentCameraRotation.y = truncateToThirdDecimalPlace(currentCameraRotation.y);
-            currentCameraRotation.z = truncateToThirdDecimalPlace(currentCameraRotation.z);
+            currentCameraPosition.copy(cameraPositionTruncateDecimal(camera.position));
             // カメラ位置が更新された場合、最新のカメラ位置を送信
-            if (
-                currentCameraPosition.x !== lastCameraPosition.x ||
-                currentCameraPosition.y !== lastCameraPosition.y ||
-                currentCameraPosition.z !== lastCameraPosition.z ||
-                currentCameraRotation.x !== lastCameraRotation.x ||
-                currentCameraRotation.y !== lastCameraRotation.y ||
-                currentCameraRotation.z !== lastCameraRotation.z
-            ) {
+            if (currentCameraPosition.x !== lastCameraPosition.x || currentCameraPosition.y !== lastCameraPosition.y || currentCameraPosition.z !== lastCameraPosition.z) {
                 sendJsonMessage({
                     channel_name: visitor?.channel_name,
                     position: currentCameraPosition,
-                    rotation: {
-                        x: currentCameraRotation.x, y: currentCameraRotation.y, z: currentCameraRotation.z
-                    }
+                    quaternion: { x: quaternion.x, y: quaternion.y, z: quaternion.z, w: quaternion.w }
                 });
                 lastCameraPosition = currentCameraPosition;
-                lastCameraRotation = currentCameraRotation;
             }
-            // console.log(currentCameraRotation)
-            // console.log(body.rotation())
-            // console.log(camera.rotation)
         }
     });
 
@@ -229,10 +197,6 @@ const MyAvatar: React.FC<MyAvatarProps> = ({ visitor, sendJsonMessage }) => {
         }
     }, []);
 
-    // useEffect(() => {
-    //     actions["up_down"]?.play();
-    // }, [actions]);
-
     return (
         <group>
             <RigidBody
@@ -245,7 +209,7 @@ const MyAvatar: React.FC<MyAvatarProps> = ({ visitor, sendJsonMessage }) => {
                 linearDamping={0}
                 angularDamping={0}
                 position={[avatarInitialState.position.x, avatarInitialState.position.y, avatarInitialState.position.z]}
-                rotation={[avatarInitialState.rotation.x, avatarInitialState.rotation.y, avatarInitialState.rotation.z]}
+                quaternion={[avatarInitialState.quaternion.x, avatarInitialState.quaternion.y, avatarInitialState.quaternion.z, avatarInitialState.quaternion.w]}
             >
                 <primitive object={model?.scene} ref={modelRef} name="my avatar" scale={0.1} />
             </RigidBody>

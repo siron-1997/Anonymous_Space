@@ -1,7 +1,7 @@
 import React from "react";
 import { BufferGeometry, BufferAttribute, PointsMaterial, Points } from "three";
-import { TimePoint } from "@/types";
 import { useIsIos } from "@/hooks";
+import { TimePoint } from "@/types/weather";
 
 type Props = {
     amount: number;

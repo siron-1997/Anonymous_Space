@@ -14,7 +14,7 @@ import {
     SunLight,
     WeatherEnvironment
 } from "./modules";
-import { TimePoint } from "@/types";
+import { TimePoint } from "@/types/weather";
 
 type Props = {
     weatherData: any;

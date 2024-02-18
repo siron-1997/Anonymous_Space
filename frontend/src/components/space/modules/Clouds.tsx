@@ -2,7 +2,7 @@ import React from "react";
 import { useThree } from "@react-three/fiber";
 import { RepeatWrapping, MathUtils, Vector3, FrontSide ,DoubleSide } from "three";
 import { useTexture } from "@react-three/drei";
-import { TimePoint } from "@/types";
+import { TimePoint } from "@/types/weather";
 import { useIsIos, useWindowSize } from "@/hooks";
 import { getEnvMapIntensity, setCloudsVisible } from "@/utils/environments";
 import { BREAK_POINT_MB } from "@/data/break-points";

@@ -1,4 +1,4 @@
-import React, { useRef, useMemo } from "react";
+import React, { useRef } from "react";
 import { extend, useThree, useLoader, useFrame, Object3DNode } from "@react-three/fiber";
 import {
     Texture,

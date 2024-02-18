@@ -1,8 +1,8 @@
 import React from "react";
 import { Environment } from "@react-three/drei";
 import { BackSide } from "three";
-import { TimePoint } from "@/types";
 import { getEnvironmentColor } from "@/utils/environments";
+import { TimePoint } from "@/types/weather";
 
 type Props = {
     timePoint: TimePoint;

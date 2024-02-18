@@ -1,8 +1,8 @@
 import React from "react";
-import { TimePoint } from "@/types";
 import { getFogColor } from "@/utils/environments";
 import { useWindowSize } from "@/hooks";
 import { BREAK_POINT_MB } from "@/data/break-points";
+import { TimePoint } from "@/types/weather";
 
 type Props = {
     humidity: number;

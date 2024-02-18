@@ -3,9 +3,9 @@ import { useThree } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import { RigidBody } from "@react-three/rapier";
 import { Mesh, Color, Texture, MeshStandardMaterial } from "three";
-import { TimePoint } from "@/types";
 import { materials } from "@/data/mountain-materials";
 import { getEnvMapIntensity } from "@/utils/environments";
+import { TimePoint } from "@/types/weather";
 
 type Props = {
     description: string;
