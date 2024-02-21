@@ -4,7 +4,7 @@ services:
 
   database:
     image: "postgres:14"
-    container_name: "anonymouse_space_db"
+    container_name: "database"
     privileged: true
     volumes:
       - db-data:/var/lib/postgresql/data
@@ -24,6 +24,7 @@ services:
   # Redis
   redis:
     image: "redis:alpine"
+    container_name: "redis"
     ports:
       - "6379:6379"
     volumes:
@@ -32,7 +33,11 @@ services:
       - "anonymouse_space_net"
   # Django
   backend:
+    build:
+      context: "./backend"
+      dockerfile: "Dockerfile"
     image: "anonymouse_space_backend:1"
+    container_name: "backend"
     volumes:
       - type: "bind"
         source: "./backend"
@@ -54,7 +59,11 @@ services:
       - "anonymouse_space_net"
   # React
   frontend:
+    build:
+      context: "./frontend"
+      dockerfile: "Dockerfile"
     image: "anonymouse_space_frontend:1"
+    container_name: "frontend"
     volumes:
       - type: "bind"
         source: "./frontend"

@@ -84,7 +84,7 @@ class RoomConsumer(AsyncWebsocketConsumer):
         # Jsonデータ読み込み
         text_data_json = json.loads(text_data)
         # ログ出力
-        logger.info(f"受信データ: {text_data_json}")
+        # logger.info(f"受信データ: {text_data_json}")
         position = text_data_json['position']
         quaternion = text_data_json['quaternion']
         # 訪問者の情報を更新
