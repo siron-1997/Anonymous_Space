@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback, useState, Suspense } from 'react';
+import React, { useEffect, useState, Suspense } from 'react';
 import useWebSocket, { ReadyState } from 'react-use-websocket';
 import { Loading } from "@/components/etc";
 import { Space } from "@/components/space";
@@ -24,7 +24,7 @@ const App: React.FC = () => {
   const socketUrl: string = 'ws://localhost:8000/ws';
 
   const {
-    sendMessage,
+    // sendMessage,
     sendJsonMessage,
     lastMessage,
     readyState
@@ -38,21 +38,24 @@ const App: React.FC = () => {
     [ReadyState.UNINSTANTIATED]: 'Uninstantiated',
   }
 
-  // useEffect(() => {
-  //   if (process.env.NODE_ENV === "development") {
-  //     console.log(`接続ステータス: ${connectionStatus[readyState]}`);
-  //   }
-  // }, [connectionStatus[readyState]]);
 
-  // useEffect(() => {
-  //   if (process.env.NODE_ENV === "development") {
-  //     if (lastMessage !== null) {
-  //       const data: any = JSON.parse(lastMessage?.data);
-  //       console.log("訪問者数: " + data?.visitor_info?.length);
-  //       console.log("訪問者の情報:", data?.visitor_info);
-  //     }
-  //   }
-  // }, [lastMessage]);
+  useEffect(() => {
+    if (process.env.NODE_ENV === "development") {
+      console.log(`接続ステータス: ${connectionStatus[readyState]}`);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connectionStatus[readyState]]);
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (process.env.NODE_ENV === "development") {
+      if (lastMessage !== null) {
+        const data: any = JSON.parse(lastMessage?.data);
+        console.log("訪問者数: " + data?.visitor_info?.length);
+        console.log("訪問者の情報:", data?.visitor_info);
+      }
+    }
+  }, [lastMessage]);
 
   return (
     <div className="App">
