@@ -128,7 +128,7 @@ class Room:
                         if await self.close_if_empty(gate):
                             self.doors[gate] = False
                 selected = self.dial["destination"]
-                if self.dial["open"] and not any(dial.near(p, selected, AUTO_CLOSE_DISTANCE)
+                if self.dial["open"] and not any(dial.near(p, AUTO_CLOSE_DISTANCE)
                                                  for p in self.snapshot.values()):
                     if await dial.operate(self.db, self.dial_key, self.key,
                                           {"destination": selected, "open": False}, auto=True):

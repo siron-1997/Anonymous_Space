@@ -8,7 +8,7 @@ import { Arch, aperture } from "./Arch";
 import { Door } from "./Door";
 import { Outpost } from "./Outpost";
 import { Town } from "./Town";
-import { dialId, doorsBeyond, doorsIn, exitOf, Gate, frameGate, gateOf, gates, height, linked, makeScissor, previewSize, rise, width, worldOf } from "./travel";
+import { dialId, doorsBeyond, doorsIn, exitOf, Gate, frameGate, gateOf, gates, height, makeScissor, previewSize, rise, width, worldOf } from "./travel";
 
 const vertex = `
     varying vec4 clipPosition;
@@ -33,21 +33,20 @@ export function Passage({ watching, children }: { watching:boolean; children:Rea
     const size = useThree(state=>state.size);
     const dpr = useThree(state=>state.viewport.dpr);
     const [w,h] = previewSize(size.width*dpr,size.height*dpr);
-    // A maximum of four doors per world. Reuse a separate low-resolution
+    // A maximum of three doors per world. Reuse a separate low-resolution
     // set for the doors seen through each opening, including circular routes.
     const main = useFBO(w,h,{type:UnsignedByteType, samples:2});
     const small = useFBO(Math.ceil(w/3),Math.ceil(h/3),{type:UnsignedByteType});
     const distant = useFBO(Math.ceil(w/3),Math.ceil(h/3),{type:UnsignedByteType});
-    const fourth = useFBO(Math.ceil(w/3),Math.ceil(h/3),{type:UnsignedByteType});
     const inner1 = useFBO(Math.ceil(w/5),Math.ceil(h/5),{type:UnsignedByteType});
     const inner2 = useFBO(Math.ceil(w/5),Math.ceil(h/5),{type:UnsignedByteType});
     const inner3 = useFBO(Math.ceil(w/5),Math.ceil(h/5),{type:UnsignedByteType});
     const view = useMemo(() => ({
         passes:[0,1].map(()=>({camera:new PerspectiveCamera(45,1,.01,400), planes:[new Plane()]})),
-        scissor:makeScissor(), buffers:[[main,small,distant,fourth],[inner1,inner2,inner3]],
+        scissor:makeScissor(), buffers:[[main,small,distant],[inner1,inner2,inner3]],
         images:[new Map<Gate,typeof main.texture>(),new Map<Gate,typeof main.texture>()],
         uniforms:gates.map(()=>({image:{value:main.texture}}))
-    }), [main,small,distant,fourth,inner1,inner2,inner3]);
+    }), [main,small,distant,inner1,inner2,inner3]);
 
     function show(world:number, doors:Gate[],depth=0) {
         worlds.current.forEach((group,i)=>{ group.visible=i===world; });
@@ -76,7 +75,7 @@ export function Passage({ watching, children }: { watching:boolean; children:Rea
         let extra=1;
         function renderOpening(gate:Gate, viewer:Camera, depth:number) {
             const opening=openings.current[gates.indexOf(gate)];
-            if (!linked(gate,travel.destination) || travel.progress[gate.id]<=0 || viewer.position.distanceToSquared(opening.position)>24**2) return;
+            if (travel.progress[gate.id]<=0 || viewer.position.distanceToSquared(opening.position)>24**2) return;
             const target=depth===0 ? view.buffers[0][gate===closest ? 0 : extra++] : view.buffers[1][view.images[1].size];
             if (!target || !view.scissor(viewer,gate,target.width,target.height,target.scissor)) return;
             target.scissorTest=true;

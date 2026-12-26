@@ -162,6 +162,7 @@ class RoomTests(SimpleTestCase):
                 return await dial.operate(db, a.dial_key, key, dict(destination=target, **options), pose)
 
             self.assertFalse(await operate(SPAWN, 2))
+            self.assertFalse(await operate(away, 2))
             with self.assertRaises(ValueError):
                 await operate(home, 4)
             await first.send_json_to(home)
@@ -171,13 +172,15 @@ class RoomTests(SimpleTestCase):
             self.assertTrue(await operate(home, 2, open=True))
             await until(second, lambda m: m.get("dial", {}).get("open"))
             self.assertFalse(await operate(home, 3))
-            self.assertTrue(await operate(away, 2, open=False))
+            self.assertFalse(await operate(away, 2, open=False))
+            self.assertTrue(await operate(home, 2, open=False))
             self.assertFalse(await operate(home, 3))
             await until(second, lambda m: m.get("dial", {}).get("closing"))
             await until(second, lambda m: m.get("dial", {}).get("closing") is False)
             self.assertTrue(await operate(home, 3))
             self.assertTrue(await operate(home, 3, open=True))
-            await first.send_json_to(SPAWN)
+            # Arriving on the island must not hold the lake arch open.
+            await first.send_json_to(dict(SPAWN, position=dict(x=378, y=.15, z=2.25)))
             await until(second, lambda m: m.get("dial", {}).get("destination") == 3
                         and not m["dial"]["open"])
             await late.disconnect()

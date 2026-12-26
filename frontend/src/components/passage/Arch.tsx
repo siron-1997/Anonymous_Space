@@ -5,7 +5,7 @@ import { AdditiveBlending, CanvasTexture, DoubleSide, Float32BufferAttribute, Gr
 import { Model, Point, Scenery } from "./Scenery";
 import { glow, grainCanvas } from "./Door";
 import { Navigation } from "./Navigation";
-import { archHeight as h, archWidth, Gate, linked, passable } from "./travel";
+import { archHeight as h, archWidth, Gate, passable } from "./travel";
 
 const r=archWidth/2, spring=h-r, jamb=.042, swing=2.06;
 const sides=[-1,1];
@@ -106,7 +106,7 @@ function Wing({side,gate,map}:{side:number; gate:Gate;map:Texture}) {
     const nav=useContext(Navigation);
     const hinge=useRef<Group>(null!);
     useFrame(()=>{
-        const t=linked(gate,nav.destination)?nav.progress[gate.id]:0;
+        const t=nav.progress[gate.id];
         hinge.current.rotation.y=side*swing*t*t*(3-2*t);
     },-1);
     return <group position-x={side*r} ref={hinge}>
@@ -132,7 +132,7 @@ function pedestal() {
     s.box(0,.005,0,.132,.046,.135,"#433433");
     return s;
 }
-function Dial({world}:{world:number}) {
+function Dial() {
     return <group position={[dialX,.54,dialZ]}>
         <group position-y={-.54}><Model make={pedestal}/></group>
         <mesh rotation-x={Math.PI/2}><cylinderGeometry args={[.109,.109,.066,32]}/><meshBasicMaterial color={iron}/></mesh>
@@ -140,17 +140,17 @@ function Dial({world}:{world:number}) {
             <mesh><ringGeometry args={[.094,.106,36]}/><meshBasicMaterial color="#a16a3b"/></mesh>
             {colors.map((color,i)=><mesh key={color} rotation-z={Math.PI/6-i*2*Math.PI/3+.04}>
                 <ringGeometry args={[.026,.088,14,1,0,2*Math.PI/3-.08]}/>
-                <meshBasicMaterial color={world && world!==i+1?"#695049":color} toneMapped={false}/>
+                <meshBasicMaterial color={color} toneMapped={false}/>
             </mesh>)}
-            <Needle index={world}/>
+            <Needle/>
         </group>)}
     </group>;
 }
 
-function Needle({index}:{index:number}) {
+function Needle() {
     const nav=useContext(Navigation);
     const needle=useRef<Group>(null!);
-    useFrame(()=>{needle.current.rotation.z=-((index||nav.destination)-1)*2*Math.PI/3;},-1);
+    useFrame(()=>{needle.current.rotation.z=-(nav.destination-1)*2*Math.PI/3;},-1);
     return <group ref={needle} position-z={.007}>
         <mesh position-y={.033}><boxGeometry args={[.016,.079,.008]}/><meshBasicMaterial color="#39262a"/></mesh>
         <mesh position={[0,.038,.005]}><boxGeometry args={[.007,.068,.004]}/><meshBasicMaterial color="#fff4c0" toneMapped={false}/></mesh>
@@ -166,13 +166,13 @@ export function Arch({gate}:{gate:Gate}) {
     const shut=useRef<RapierCollider>(null);
     const wings=useRef<(RapierCollider|null)[]>([]);
     useBeforePhysicsStep(()=>{
-        const open=linked(gate,nav.destination)&&nav.progress[gate.id]>=passable;
+        const open=nav.progress[gate.id]>=passable;
         if (shut.current?.isEnabled()===open) shut.current.setEnabled(!open);
         for(const wing of wings.current) if(wing?.isEnabled()===!open) wing.setEnabled(open);
     });
     return <RigidBody type="fixed" colliders={false} position={[gate.x,gate.y,gate.z]} rotation={[0,gate.yaw,0]}>
         <Timber make={frame} map={map}/>
-        <Dial world={gate.world}/>
+        <Dial/>
         {sides.map((side,i)=><group key={side}>
             <Wing gate={gate} side={side} map={map}/>
             <CuboidCollider args={[jamb/2,spring/2,.041]} position={[side*(r+jamb/2),spring/2,0]}/>
@@ -189,7 +189,7 @@ export function Arch({gate}:{gate:Gate}) {
             <mesh><boxGeometry args={[.131,.032,.085]}/><meshBasicMaterial color="#ffefbf" toneMapped={false}/></mesh>
             <mesh position-y={-.03}><boxGeometry args={[.064,.019,.063]}/><meshBasicMaterial color={iron}/></mesh>
             {sides.map(side=><sprite key={side} position-z={side*.045} scale={[.45,.33,1]}>
-                <spriteMaterial map={halo} transparent opacity={gate.world===0 ? .72 : .4}
+                <spriteMaterial map={halo} transparent opacity={.72}
                     blending={AdditiveBlending} depthWrite={false} toneMapped={false}/>
             </sprite>)}
             <pointLight position-z={.24} color="#ffbb7b" distance={1.65} intensity={.44}/>

@@ -1,14 +1,16 @@
 import { PerspectiveCamera, Plane, Vector4 } from "three";
-import { advanceDoor, arches, linked, doorsBeyond, doorsIn, pairs, cityX, gateOf, gates, islandX, volcanoX, crossed, exitOf, frameGate, guideStep, height, makeScissor, previewSize, through, width, worldPoint } from "./travel";
+import { advanceDoor, lakeArch, dialId, doorsBeyond, doorsIn, pairs, cityX, gateOf, gates, islandX, volcanoX, crossed, exitOf, frameGate, guideStep, height, makeScissor, previewSize, through, width, worldPoint } from "./travel";
 import { caldera, island } from "./landscape";
 import { district } from "./district";
 
 describe.each(pairs.flat())("portal at $x", gate=>{
+    const other=pairs[gate.id].find(g=>g!==gate)!;
     const point=(x:number,z:number,y=.15)=>worldPoint({x,y,z},gate);
     it("connects the nearest door to the matching return door",()=>{
         expect(gateOf(point(0,1))).toBe(gate);
         expect(gateOf(through(point(0,-1),gate))).toBe(exitOf(gate));
-        expect(exitOf(exitOf(gate))).toBe(gate);
+        expect(exitOf(gate)).toBe(other);
+        expect(exitOf(other)).toBe(gate);
     });
     it("keeps all destination doors except the coincident exit in the preview",()=>{
         const exit=exitOf(gate);
@@ -35,7 +37,7 @@ describe.each(pairs.flat())("portal at $x", gate=>{
     });
     it("preserves position on a round trip",()=>{
         const p=point(.21,1.34,.57);
-        expect(through(through(p,gate),exitOf(gate)).distanceTo(p)).toBeLessThan(1e-8);
+        expect(through(through(p,gate),other).distanceTo(p)).toBeLessThan(1e-8);
     });
     it.each([3,-2,.04,-.03])("matches screen coordinates on both sides at depth %f",z=>{
         const eye=new PerspectiveCamera(45,16/9,.01,82);
@@ -58,20 +60,23 @@ describe.each(pairs.flat())("portal at $x", gate=>{
         expect(visible(eye,gate,1920,1080,rect)).toBe(false);
     });
 });
-it.each([1,2,3])("connects the arch only to the selected return %i",destination=>{
-    const gate=arches[0], exit=arches[destination];
-    expect(exitOf(gate,destination)).toBe(exit);
-    expect(doorsBeyond(gate,destination)).not.toContain(exit);
-    expect(arches.filter(g=>linked(g,destination))).toEqual([gate,exit]);
-    const eye=worldPoint({x:.09,y:.44,z:.43},gate);
-    const across=through(eye,gate,undefined,destination);
-    expect(gateOf(across)).toBe(exit);
-    expect(through(across,exit).distanceTo(eye)).toBeLessThan(1e-7);
-    expect(crossed(eye,worldPoint({x:.09,y:.15,z:-.08},gate),gate)).toBe(true);
-    for(const g of gates) {
-        expect(doorsIn(g.world).length).toBeLessThanOrEqual(4);
-        expect(doorsBeyond(g,destination).length).toBeLessThanOrEqual(3);
-    }
+it("places the only arch and dial at the lake",()=>{
+    expect(gates.filter(g=>g.id===dialId)).toEqual([lakeArch]);
+    expect(doorsIn(0)).toContain(lakeArch);
+});
+it.each([1,2,3])("arrives in world %i without a return arch",destination=>{
+    const exit=exitOf(lakeArch,destination);
+    expect(exit.world).toBe(destination);
+    expect(gates).not.toContain(exit);
+    expect(doorsBeyond(lakeArch,destination)).toEqual(doorsIn(destination));
+    expect(doorsIn(destination).length).toBeLessThanOrEqual(3);
+    const eye=worldPoint({x:.09,y:.44,z:.43},lakeArch);
+    const step=worldPoint({x:.09,y:.15,z:-.08},lakeArch);
+    expect(crossed(eye,step,lakeArch)).toBe(true);
+    const nearest=gateOf(through(step,lakeArch,undefined,destination));
+    expect(nearest.world).toBe(destination);
+    expect(nearest.id).not.toBe(dialId);
+    expect(exitOf(nearest).world).toBe(destination===1 ? 0 : 1);
 });
 
 it.each([[1,2],[2,1]])("keeps the opposite door centred through side entrance %i", (from,to)=>{

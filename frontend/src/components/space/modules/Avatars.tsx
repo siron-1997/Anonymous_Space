@@ -7,7 +7,7 @@ import { VisitorContext } from "@/App";
 import { Position, Pose, poseChanged, SendJsonMessage, Visitor } from "@/types/websocket";
 import { Effects } from "../../cinema/effects";
 import { Navigation } from "../../passage/Navigation";
-import { advanceDoor, crossed, dialId, gateOf, guideStep, rise, lakeGate, linked, passable, reach, through, turnThrough, worldOf } from "../../passage/travel";
+import { advanceDoor, crossed, dialId, gateOf, guideStep, rise, lakeGate, passable, reach, through, turnThrough, worldOf } from "../../passage/travel";
 import { createRemoteMotion } from "./remoteMotion";
 import { walkingVelocity } from "./walking";
 import { frameScreen, makeProjection, placePlayer, screen, sightVolume, terminal } from "../../cinema/projection";
@@ -172,14 +172,14 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
         motion.before.set(pos.x, pos.y, pos.z);
         const gate = gateOf(pos);
         travel.progress.forEach((progress,id)=>{
-            travel.progress[id] = advanceDoor(progress, id===dialId ? !!room.dial?.open : !!room.doors?.[id], pos, physics.timestep, gate.id===id && linked(gate,travel.destination));
+            travel.progress[id] = advanceDoor(progress, id===dialId ? !!room.dial?.open : !!room.doors?.[id], pos, physics.timestep, gate.id===id);
         });
         const { forward, backward, leftward, rightward } = keys();
         camera.getWorldDirection(motion.direction);
         const velocity = walkingVelocity(body.linvel(), motion.direction,
             active ? Number(forward) - Number(backward) : 0,
             active ? Number(rightward) - Number(leftward) : 0, physics.timestep);
-        if (active && linked(gate,travel.destination) && travel.progress[gate.id] >= passable && (forward || backward) && !leftward && !rightward)
+        if (active && travel.progress[gate.id] >= passable && (forward || backward) && !leftward && !rightward)
             guideStep(pos, velocity, physics.timestep);
         body.setLinvel(velocity, true);
     });
@@ -189,7 +189,7 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
         if (!body || !active) return;
         const gate = gateOf(motion.before);
         const current = body.translation();
-        if (!linked(gate,travel.destination) || travel.progress[gate.id] < passable || !crossed(motion.before, current, gate)) return;
+        if (travel.progress[gate.id] < passable || !crossed(motion.before, current, gate)) return;
         const turn = turnThrough(gate,travel.destination);
         const v = body.linvel();
         body.setTranslation(through(current, gate, undefined, travel.destination), true);
@@ -213,7 +213,7 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
         if (travel.requested && active && !display.current) {
             travel.requested = false;
             if (close) {
-                if (gate.id===dialId && room.dial && !room.dial.closing && linked(gate,travel.destination))
+                if (gate.id===dialId && room.dial && !room.dial.closing)
                     send({type:"dial", destination:travel.destination, open:!room.dial.open});
                 else if (room.doors?.[gate.id] !== undefined)
                     send({type:"door", gate:gate.id, open:!room.doors[gate.id]});

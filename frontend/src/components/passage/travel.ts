@@ -5,7 +5,8 @@ export const cityX=140;
 export const volcanoX=260;
 export const islandX=380;
 export const worldNames=["湖畔","灯街","火山","夕暮れの孤島"];
-export type Gate = Position & { yaw:number; world:number; id:number };
+type Anchor = Position & { yaw:number; world:number };
+export type Gate = Anchor & { id:number };
 export const lakeGate:Gate={ x:-2.4, y:.021, z:11.42, yaw:3.006, world:0, id:0 };
 export const cityGate:Gate={ x:cityX, y:0, z:6, yaw:Math.PI, world:1, id:0 };
 export const pairs: [Gate,Gate][] = [
@@ -16,28 +17,35 @@ export const pairs: [Gate,Gate][] = [
         {x:islandX,y:0,z:3,yaw:Math.PI,world:3,id:2}],
 ];
 export const dialId=pairs.length;
-export const arches: Gate[] = [
-    {x:-5.25,y:.052,z:10.25,yaw:2.212,world:0,id:dialId},
-    {x:141.05,y:0,z:8.7,yaw:Math.PI,world:1,id:dialId},
-    {x:258,y:0,z:2.25,yaw:2.68,world:2,id:dialId},
-    {x:378,y:0,z:2.25,yaw:2.68,world:3,id:dialId},
-];
+export const lakeArch:Gate={x:-5.25,y:.052,z:10.25,yaw:2.212,world:0,id:dialId};
+// The arch projects into these locations without creating a return door.
+const arrivals:Record<number,Anchor> = {
+    1:{x:141.05,y:0,z:8.7,yaw:Math.PI,world:1},
+    2:{x:258,y:0,z:2.25,yaw:2.68,world:2},
+    3:{x:378,y:0,z:2.25,yaw:2.68,world:3},
+};
 export const archWidth=.58, archHeight=.88;
 export const span=(gate:Gate)=>gate.id===dialId ? archWidth : width;
 export const rise=(gate:Gate)=>gate.id===dialId ? archHeight : height;
-export const gates = [...pairs.flat(), ...arches];
-export const linked=(gate:Gate,destination:number)=> gate.id!==dialId || !gate.world || gate.world===destination;
+export const gates = [...pairs.flat(), lakeArch];
 export const width = .40, height = .78;
 export const worldOf = (p:Position) => p.x<70 ? 0 : p.x<200 ? 1 : p.x<320 ? 2 : 3;
-export const exitOf = (gate:Gate, destination=1):Gate => gate.id===dialId ? (gate.world ? arches[0] : arches[destination]) : pairs[gate.id][gate.world===pairs[gate.id][0].world ? 1 : 0];
+export const exitOf = (gate:Gate, destination=1):Anchor => {
+    if (gate.id===dialId) return arrivals[destination];
+    const [a,b]=pairs[gate.id];
+    return gate.world===a.world ? b : a;
+};
 const byWorld = worldNames.map((_,world)=>gates.filter(g=>g.world===world));
 // The exit is coincident with the viewer's doorway. Keep every other
 // physical door in the destination, including closed ones and their lights.
-const beyond = new Map(gates.map(exit => {
+const beyond = new Map<Anchor,Gate[]>(gates.map(exit => {
     return [exit, byWorld[exit.world].filter(other => other !== exit)];
 }));
 export const doorsIn = (world:number) => byWorld[world];
-export const doorsBeyond = (gate:Gate,destination=1) => beyond.get(exitOf(gate,destination))!;
+export const doorsBeyond = (gate:Gate,destination=1) => {
+    const exit=exitOf(gate,destination);
+    return beyond.get(exit) ?? doorsIn(exit.world);
+};
 const d2 = (p:Position,g:Gate) => (p.x-g.x)**2+(p.z-g.z)**2;
 export const gateOf = (p:Position) => byWorld[worldOf(p)].reduce((a,b)=>d2(p,a)<=d2(p,b)?a:b);
 export const turnThrough = (gate: Gate,destination=1) => exitOf(gate,destination).yaw + Math.PI - gate.yaw;
@@ -48,7 +56,7 @@ export function relative(p: Position, gate: Gate) {
     return { x: dx*c - dz*s, y: p.y-gate.y, z: dx*s + dz*c };
 }
 
-export function worldPoint(p: Position, gate: Gate, out = new Vector3()) {
+export function worldPoint(p: Position, gate: Anchor, out = new Vector3()) {
     const c = Math.cos(gate.yaw), s = Math.sin(gate.yaw);
     return out.set(gate.x + p.x*c + p.z*s, gate.y+p.y, gate.z - p.x*s + p.z*c);
 }
