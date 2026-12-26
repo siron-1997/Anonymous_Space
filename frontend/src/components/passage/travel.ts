@@ -2,10 +2,10 @@ import { Camera, PerspectiveCamera, Plane, Vector3, Vector4 } from "three";
 import type { Position } from "@/types/websocket";
 
 export const cityX = 140;
-export const lakeGate = { x: -0.22, z: 10.58, yaw: -2.606 };
-export const cityGate = { x: cityX, z: 6, yaw: Math.PI };
+export const lakeGate = { x: -2.4, y: .021, z: 11.42, yaw: 3.006 };
+export const cityGate = { x: cityX, y: 0, z: 6, yaw: Math.PI };
 export type Gate = typeof lakeGate;
-export const width = 1.08, height = 1.62;
+export const width = .40, height = .78;
 export const inCity = (p: Position) => p.x > cityX / 2;
 export const exitOf = (gate: Gate) => gate === lakeGate ? cityGate : lakeGate;
 export const gateOf = (p: Position) => inCity(p) ? cityGate : lakeGate;
@@ -14,17 +14,46 @@ export const turnThrough = (gate: Gate) => exitOf(gate).yaw + Math.PI - gate.yaw
 export function relative(p: Position, gate: Gate) {
     const dx = p.x - gate.x, dz = p.z - gate.z;
     const c = Math.cos(gate.yaw), s = Math.sin(gate.yaw);
-    return { x: dx*c - dz*s, y: p.y, z: dx*s + dz*c };
+    return { x: dx*c - dz*s, y: p.y-gate.y, z: dx*s + dz*c };
 }
 
 export function worldPoint(p: Position, gate: Gate, out = new Vector3()) {
     const c = Math.cos(gate.yaw), s = Math.sin(gate.yaw);
-    return out.set(gate.x + p.x*c + p.z*s, p.y, gate.z - p.x*s + p.z*c);
+    return out.set(gate.x + p.x*c + p.z*s, gate.y+p.y, gate.z - p.x*s + p.z*c);
 }
 
 export function through(p: Position, gate: Gate, out = new Vector3()) {
     const local = relative(p, gate);
     return worldPoint({ x: -local.x, y: local.y, z: -local.z }, exitOf(gate), out);
+}
+
+export const passable = .84;
+export const reach = 1.4;
+
+export function advanceDoor(progress:number, open:boolean, p:Position, dt:number) {
+    if (open) return Math.min(1, progress + dt/.48);
+    const local=relative(p,gateOf(p));
+    // Wait for the avatar to clear the threshold before latching.
+    if (progress>=passable && Math.abs(local.x)<width/2+.14 && Math.abs(local.z)<.19)
+        return progress;
+    return Math.max(0, progress - dt/.48);
+}
+
+// Gently centre a forward approach on the narrow opening. Leave strafing,
+// walking past the frame, and moving out of a doorway untouched.
+export function guideStep(p:Position, v:Position, dt:number) {
+    const gate=gateOf(p);
+    const a=relative(p,gate);
+    if (Math.abs(a.z)>.56 || a.y>height-.36) return;
+    const c=Math.cos(gate.yaw), s=Math.sin(gate.yaw);
+    const forward=v.x*s+v.z*c;
+    if (a.z*forward>=0 || Math.abs(forward)<.2) return;
+    const lateral=v.x*c-v.z*s;
+    const miss=a.x-lateral*a.z/forward;
+    if (Math.abs(miss)>width/2 || Math.abs(a.x)>width/2+.04) return;
+    const correction=Math.max(-1.25,Math.min(1.25,-miss/Math.max(dt,Math.abs(a.z/forward))));
+    v.x+=correction*c;
+    v.z-=correction*s;
 }
 
 // Interpolate the crossing at the plane, even if the avatar moves diagonally.

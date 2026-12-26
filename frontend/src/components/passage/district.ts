@@ -13,26 +13,18 @@ export const shops=[
     ["天 文 台","MUSEUM","#ffc271"],["花 屋","FLOWER","#85ffd9"],["映 画 館","CINEMA","#f67878"],["水 色","SODA","#78cfff"]
 ];
 
-// Bake directional highlights, cool sky fill and a little haze into the
-// vertices. Luminous windows and signage retain their own colour.
-const haze = new Color("#55528a");
+// Midday sun is local to the city. Bake light, sky fill and distance haze
+// into vertex colours once, so the lake can keep its own time and weather.
+const haze = new Color("#b1dcf5");
 function shade([x,y,z]:Point, [nx,ny,nz]:Point, tint:Color) {
     const distance = Math.hypot(x,z);
-    const lit = Math.max(tint.r,tint.g,tint.b) > .46;
-    if (!lit && y>.03) {
-        const sun = Math.max(0,.51*nx+.75*ny+.42*nz);
-        const sky = .34 + .48*Math.min(y/3,1) + .23*ny;
-        tint.r *= sky*.74 + sun*1.83;
-        tint.g *= sky*.88 + sun*1.45;
-        tint.b *= sky*1.17 + sun*1.17;
-        if (Math.abs(x)<2.6 && y<1.3) {
-            const spill = Math.max(0,1-Math.abs(y-.55)*1.45);
-            tint.r += .042*spill;
-            tint.g += .022*spill;
-            tint.b += .019*spill;
-        }
-    }
-    if (distance>11) tint.lerp(haze,Math.min(.55,(distance-11)*.064));
+    if (distance>24) return tint.setRGB(.88+.12*ny,.96+.04*ny,1);
+    const sun = Math.max(0,.51*nx+.75*ny+.42*nz);
+    const sky = .36 + .23*Math.min(y/2.2,1) + .15*ny;
+    tint.r *= sky*.75 + sun*1.64;
+    tint.g *= sky*.93 + sun*1.39;
+    tint.b *= sky*1.24 + sun*1.02;
+    if (distance>12 && distance<24) tint.lerp(haze,Math.min(.66,(distance-12)*.084));
     return tint;
 }
 
@@ -41,7 +33,7 @@ export function district() {
     const box=s.box.bind(s), sign=s.sign.bind(s);
     let seed=61;
     const random=()=> (seed=seed*16807%2147483647)/2147483647;
-    const road="#293047", sidewalk="#485373", line="#cccdda", dark="#141934";
+    const road="#7e8996", sidewalk="#d7cdbd", line="#fff9ec", dark="#253d55";
     box(0,-.105,0,24,.2,23,road);
     // Two streets with a central junction and painted crossings.
     for(const side of [-1,1]){
@@ -62,17 +54,17 @@ export function district() {
     }
     for(let i=0;i<blocks.length;i++){
         const {side,x,z,h}=blocks[i], [title,english,accent]=shops[i];
-        const base=["#544462","#31395c","#414876","#343254","#455077"][i%5];
+        const base=["#f6be91","#e4edf1","#ffdaae","#fff6df","#b8e2e9"][i%5];
         box(x,h/2,z,3.2,h,2.82,base);
-        box(x,h,z,3.28,.09,2.86,"#727490");
-        box(x+.31,h+.19,z,.89,.35,.73,"#283256");
+        box(x,h,z,3.28,.09,2.86,"#fff2d2");
+        box(x+.31,h+.19,z,.89,.35,.73,"#95b0b7");
         box(x,h-.12,z,3.22,.03,2.84,accent);
         for(let floor=1.5;floor<h-.25;floor+=.5){
             box(side*2.494,floor,z,.025,.32,2.79,dark);
             for(let j=0;j<6;j++){
                 const a=z-1.15+j*.46;
                 const lit=random()>.46;
-                const color=lit ? (random()>.5 ? "#ffd996" : "#94c6ee") : "#303962";
+                const color=lit ? (random()>.5 ? "#b3eaff" : "#71c6ed") : "#4284ab";
                 s.face([side*2.477,floor-.106,a-.16],[side*2.477,floor-.106,a+.16],
                     [side*2.477,floor+.106,a+.16],[side*2.477,floor+.106,a-.16],color);
                 if(lit) box(side*2.47,floor-.1,a,.01,.018,.32,accent);
@@ -84,7 +76,7 @@ export function district() {
             }
         }
         box(side*2.46,.58,z,.1,1.16,2.76,dark);
-        box(side*2.395,.48,z,.04,.75,2.54,i%2 ? "#608bab" : "#f7b769");
+        box(side*2.395,.48,z,.04,.75,2.54,i%2 ? "#69c7e9" : "#a6e1f6");
         for(let j=0;j<=6;j++) box(side*2.36,.47,z-1.26+j*.42,.055,.9,.045,dark);
         box(side*2.35,.8,z,.09,.03,2.63,dark);
         box(side*2.33,.95,z,.38,.08,2.79,accent);
@@ -96,7 +88,7 @@ export function district() {
         box(sx,1.83,sz,.46,1.37,.15,accent);
         for(const dir of [-1,1]) sign(sx,1.83,sz+dir*.079,.405,1.29,title.replaceAll(" ",""),dark,accent,dir===1?0:Math.PI);
         if (i%2===0) {
-            box(side*2.13,.42,z-.81,.35,.83,.55,"#a4425a");
+            box(side*2.13,.42,z-.81,.35,.83,.55,"#fa4945");
             for(let j=0;j<3;j++) box(side*1.948,.72-j*.11,z-.81,.02,.075,.46,"#c2fbff");
             box(side*1.948,.18,z-.81,.02,.09,.36,dark);
         }
@@ -105,16 +97,16 @@ export function district() {
     for(const side of [-1,1]){
         for(let i=0;i<8;i++){
             const h=2+random()*4;
-            box(side*10.25,h/2,-9+i*2.66,2.35,h,2.57,"#252945");
+            box(side*10.25,h/2,-9+i*2.66,2.35,h,2.57,"#e5dcd2");
             for(let j=.5;j<h;j+=.55)
-                box(side*9.06,j,-9+i*2.66,.03,.16,2.31,j>1 && random()>.5 ? "#7288be" : "#323857");
+                box(side*9.06,j,-9+i*2.66,.03,.16,2.31,j>1 && random()>.5 ? "#90cff3" : "#375b7f");
         }
         for(const z of lamps) {
             const x=side*1.74;
             box(x,.79,z,.046,1.58,.046,dark);
             box(x,.14,z,.13,.28,.13,"#343151");
             box(x-side*.145,1.61,z,.36,.045,.07,dark);
-            box(x-side*.29,1.55,z,.17,.09,.14,"#ffe5a2");
+            box(x-side*.29,1.55,z,.17,.09,.14,"#eaf7ff");
             if(z===-3.08 || z===-.53){
                 box(x,1.23,z,.135,.36,.14,dark);
                 for(let t=0;t<3;t++) box(x,1.34-t*.105,z,.081,.078,.15,
@@ -123,16 +115,16 @@ export function district() {
         }
         for(const z of trees){
             const x=side*7.76;
-            box(x,.15,z,1.04,.27,.86,"#66698a");
+            box(x,.15,z,1.04,.27,.86,"#cebfac");
             box(x,.61,z,.12,1.1,.12,"#432f47");
-            box(x,1.31,z,.85,.78,.93,"#216061",.45);
-            box(x+.13,1.63,z,.68,.47,.7,"#368973",-.27);
+            box(x,1.31,z,.85,.78,.93,"#479c4c",.45);
+            box(x+.13,1.63,z,.68,.47,.7,"#9ccc44",-.27);
         }
     }
     cars.forEach(([x,z],i)=>{
-        const paint=["#ef9e46","#6ac1cf","#bb4057"][i];
+        const paint=["#ffa82e","#38b9c9","#ef444a"][i];
         box(x,.205,z,.57,.25,1.2,paint);
-        box(x,.397,z,.505,.23,.69,"#152443");
+        box(x,.397,z,.505,.23,.69,"#34628a");
         box(x,.52,z,.53,.05,.7,paint);
         box(x,.19,z+.606,.24,.085,.02,dark);
         box(x,.112,z+.61,.51,.043,.04,"#363955");
@@ -148,31 +140,31 @@ export function district() {
             for(const n of [-1,1]) box(x+t*.26,.105,z+n*.37,.095,.2,.22,"#101323");
         }
     });
-    // Skyline and illuminated observation tower at the end of the avenue.
+    // Skyline and observation tower at the end of the avenue.
     for(let i=0;i<48;i++){
-        const a=i*Math.PI/24, r=16+random()*4, h=3+random()*9;
+        const a=i*Math.PI/24, r=16+random()*4, h=2.9+random()*(Math.abs(Math.sin(a))<.24?1.35:6.8);
         const x=r*Math.sin(a), z=r*Math.cos(a);
-        box(x,h/2,z,2.27,h,2.22,i%2 ? "#313457" : "#212746",a);
+        box(x,h/2,z,2.27,h,2.22,i%2 ? "#c6d8e4" : "#88afce",a);
         for(let j=1;j<h;j+=.65) {
             const co=Math.cos(a), si=Math.sin(a);
             const px=x-1.12*si, pz=z-1.12*co;
             for(let n=-2;n<=2;n++){
                 const l=n*.4-.114, u=n*.4+.114;
                 s.face([px+co*l,j,pz-si*l],[px+co*u,j,pz-si*u],[px+co*u,j+.19,pz-si*u],[px+co*l,j+.19,pz-si*l],
-                    random()>.68 ? (random()>.5?"#ffe1ac":"#9aace1"):"#383c64");
+                    random()>.68 ? (random()>.5?"#eefaff":"#a1cdee"):"#527ca6");
             }
         }
         if(i%3===0) box(x,h+.11,z,.09,.22,.09,"#ff6764");
     }
     for(const i of [-1,1]) {
-        box(i*6,1.22,-10.98,9.4,2.44,.7,"#393e64");
-        box(i*5.65,1.2,10.4,11.3,2.4,.7,"#393e64");
+        box(i*6,1.22,-10.98,9.4,2.44,.7,"#e1d8c1");
+        box(i*5.65,1.2,10.4,11.3,2.4,.7,"#e1d8c1");
         for(const z of [-10.61,10.04]) for(let n=2;n<11;n++)
             box(i*n,1.39,z,.75,.37,.04,n%3?"#a6ccf3":"#f6b598");
     }
     for(let j=0;j<14;j++){
         const r=1.12*Math.pow(.8,j)+.085;
-        box(0,j*.42+.21,-11.98,r*1.8,.42,r*1.8,j%2?"#ffb056":"#ef5153",.785);
+        box(0,j*.42+.21,-11.98,r*1.8,.42,r*1.8,j%2?"#fff4df":"#ff5933",.785);
         box(0,j*.42+.41,-11.98,r*1.86,.045,r*1.86,"#ffe2a2",.785);
     }
     box(0,3.4,-11.98,1.56,.42,1.56,"#312a4b");
@@ -181,5 +173,15 @@ export function district() {
     box(0,6.95,-11.98,.12,.12,.12,"#ffe1a3");
     box(0,.26,-10.45,2.84,.52,.69,dark);
     sign(0,.28,-10.095,2.71,.38,"灯街  /  AKARI","#ffdd92",dark);
+    // Sunlit, stepped banks of cloud above the skyline, in the same batch.
+    for(let i=0;i<18;i++){
+        const a=i*Math.PI/9+.13, r=31;
+        const x=Math.sin(a)*r,z=Math.cos(a)*r;
+        const y=i===9?10.2:8+random()*9;
+        for(let j=-2;j<=2;j++){
+            const h=(3-Math.abs(j))*(.65+random()*.6);
+            box(x+Math.cos(a)*j*1.6, y+h/2, z-Math.sin(a)*j*1.6,2.7,h,2.6,"#ffffff",a);
+        }
+    }
     return s;
 }

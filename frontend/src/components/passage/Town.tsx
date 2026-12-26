@@ -10,10 +10,10 @@ const sky = `
     varying vec3 direction;
     void main(){
         vec3 d=normalize(direction);
-        vec3 tint=mix(vec3(.49,.14,.29),vec3(.035,.042,.19),smoothstep(.0,.46,d.y));
-        tint=mix(tint,vec3(.005,.008,.046),smoothstep(.33,.91,d.y));
-        float r=distance(d,normalize(vec3(.105,.422,-1.)));
-        tint+=vec3(1.,.79,.46)*(1.-smoothstep(.036,.038,r)+.5*exp(-r*18.));
+        vec3 tint=mix(vec3(.77,.945,1.),vec3(.043,.49,.98),smoothstep(.02,.43,d.y));
+        tint=mix(tint,vec3(.012,.20,.71),smoothstep(.32,.94,d.y));
+        float r=distance(d,normalize(vec3(.51,.75,.42)));
+        tint+=vec3(1.,.94,.74)*(1.-smoothstep(.043,.046,r)+.75*exp(-r*5.));
         gl_FragColor=vec4(tint,1.);
         #include <colorspace_fragment>
     }`;

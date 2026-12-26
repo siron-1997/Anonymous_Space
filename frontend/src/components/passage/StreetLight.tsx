@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { CanvasTexture, SRGBColorSpace } from "three";
-import { blocks, cars, lamps, shops, trees } from "./district";
-import { cityGate, width } from "./travel";
+import { blocks, cars, lamps, trees } from "./district";
+import { cityGate, height, width } from "./travel";
 
 // Static light and contact shadows share a single transparent ground layer.
 function paintStreet() {
@@ -32,9 +32,9 @@ function paintStreet() {
         ctx.lineTo(a+w+dx,b+dz);
         ctx.lineTo(a+w,b);
         ctx.closePath();
-        ctx.fillStyle="#0a0a29a0";
+        ctx.fillStyle="#25497688";
         ctx.fill();
-        pool(x,z,w*.94+.16,d*.94+.16,"#050820f7");
+        pool(x,z,w*.94+.16,d*.94+.16,"#122e4ed7");
     }
 
     for(const {x,z,h} of blocks) shadow(x,z,3.31,2.84,h);
@@ -43,24 +43,13 @@ function paintStreet() {
         for(const z of lamps) shadow(side*1.74,z,.075,.075,1.6);
     }
     blocks.forEach(({side,z},i)=>{
-        const accent=shops[i][2];
-        pool(side*2.31,z,1.46,1.84,accent+"70");
-        pool(side*2.06,z,.39,1.4,accent+"49");
         if(i%2===0) shadow(side*2.13,z-.81,.35,.55,.83);
     });
     for(const side of [-1,1]) {
-        for(const z of lamps) pool(side*1.45,z,1.08,1.17,"#ffcb7678");
-        shadow(side*(width/2+.055),cityGate.z,.11,.14,1.75);
+        shadow(side*(width/2+.015),cityGate.z,.035,.05,height);
     }
-    pool(0,cityGate.z,1.26,.83,"#52ffe6a8");
-    pool(0,-10.36,3.14,2.94,"#fa67469e");
-    for(const [x,z] of cars) {
-        shadow(x,z,.61,1.24,.52);
-        for (const side of [-1,1]){
-            pool(x+side*.2,z+.86,.39,1.06,"#ffe3a787");
-            pool(x+side*.2,z-.67,.27,.39,"#fc53605c");
-        }
-    }
+    pool(0,cityGate.z,width*.85,.13,"#1929426e");
+    for(const [x,z] of cars) shadow(x,z,.61,1.24,.52);
     const map=new CanvasTexture(canvas);
     map.colorSpace=SRGBColorSpace;
     map.anisotropy=4;

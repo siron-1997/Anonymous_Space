@@ -1,15 +1,25 @@
 import { PerspectiveCamera, Plane, Vector4 } from "three";
-import { cityGate, crossed, exitOf, frameGate, height, lakeGate, makeScissor, previewSize, through, width, worldPoint } from "./travel";
+import { advanceDoor, cityGate, crossed, exitOf, frameGate, guideStep, height, lakeGate, makeScissor, previewSize, through, width, worldPoint } from "./travel";
 import { district } from "./district";
 
 describe.each([lakeGate,cityGate])("portal at $x", gate=>{
     const point=(x:number,z:number,y=.15)=>worldPoint({x,y,z},gate);
     it("detects the swept capsule crossing, excluding the door frame",()=>{
         expect(crossed(point(.22,.1),point(-.4,-.2),gate)).toBe(true);
-        expect(crossed(point(.14,-.1),point(.1,.3),gate)).toBe(true);
+        expect(crossed(point(.04,-.1),point(.01,.3),gate)).toBe(true);
         expect(crossed(point(.43,-.1),point(.5,.3),gate)).toBe(false);
         expect(crossed(point(0,-.1),point(0,-.2),gate)).toBe(false);
         expect(crossed(point(0,-.1,height),point(0,.3,height),gate)).toBe(false);
+    });
+    it("waits to close until the threshold is clear",()=>{
+        expect(advanceDoor(1,false,point(0,.04),.5)).toBe(1);
+        expect(advanceDoor(1,false,point(0,.42),.5)).toBe(0);
+        expect(advanceDoor(0,true,point(0,.42),.5)).toBe(1);
+    });
+    it("helps a slightly off-centre approach fit the opening",()=>{
+        const v=point(.12,0).sub(point(.12,.4)).multiplyScalar(5);
+        guideStep(point(.12,.4),v,1/60);
+        expect(point(.12,.4).addScaledVector(v,.2).distanceTo(point(0,0))).toBeLessThan(.001);
     });
     it("preserves position on a round trip",()=>{
         const p=point(.21,1.34,.57);

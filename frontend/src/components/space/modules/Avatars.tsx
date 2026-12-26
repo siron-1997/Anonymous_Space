@@ -7,7 +7,7 @@ import { VisitorContext } from "@/App";
 import { Position, Pose, poseChanged, SendJsonMessage, Visitor } from "@/types/websocket";
 import { Effects } from "../../cinema/effects";
 import { Navigation } from "../../passage/Navigation";
-import { crossed, exitOf, gateOf, inCity, through, turnThrough, worldPoint } from "../../passage/travel";
+import { advanceDoor, crossed, gateOf, guideStep, height, inCity, passable, reach, through, turnThrough } from "../../passage/travel";
 import { walkingVelocity } from "./walking";
 import { frameScreen, makeProjection, placePlayer, screen, sightVolume, terminal } from "../../cinema/projection";
 
@@ -69,7 +69,7 @@ const identity = new Quaternion();
 const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, setNear }: View & { send: SendJsonMessage }) {
     const fx = useContext(Effects);
     const travel = useContext(Navigation);
-    const route = useRef({ city:false, near:true });
+    const route = useRef({ city:false, near:false });
     const { lastMessageData: room } = useContext(VisitorContext);
     const nextAudio = useRef(0);
     const project = useMemo(makeProjection, []);
@@ -79,7 +79,7 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
     const camera = useThree(state => state.camera);
     useLayoutEffect(() => {
         camera.position.set(start[0], 0.5, start[2]);
-        camera.lookAt(2.35, 1.09, 11.3);
+        camera.lookAt(screen.x, 1.16, screen.z);
     }, [camera]);
     const [subscribe, keys] = useKeyboardControls();
     const { rapier, world } = useRapier();
@@ -106,17 +106,20 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
         if (!body) return;
         const pos = body.translation();
         motion.before.set(pos.x, pos.y, pos.z);
+        travel.progress = advanceDoor(travel.progress, !!room.door, pos, physics.timestep);
         const { forward, backward, leftward, rightward } = keys();
         camera.getWorldDirection(motion.direction);
         const velocity = walkingVelocity(body.linvel(), motion.direction,
             active ? Number(forward) - Number(backward) : 0,
             active ? Number(rightward) - Number(leftward) : 0, physics.timestep);
+        if (active && travel.progress >= passable && (forward || backward) && !leftward && !rightward)
+            guideStep(pos, velocity, physics.timestep);
         body.setLinvel(velocity, true);
     });
 
     useAfterPhysicsStep(() => {
         const body = bodyRef.current;
-        if (!body || !active) return;
+        if (!body || !active || travel.progress < passable) return;
         const gate = gateOf(motion.before);
         const current = body.translation();
         if (!crossed(motion.before, current, gate)) return;
@@ -131,7 +134,7 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
     useFrame(({ size }) => {
         const body = bodyRef.current;
         if (!body) return;
-        let p = body.translation();
+        const p = body.translation();
         // Recover if the avatar falls beyond the terrain before reporting an invalid pose.
         if (p.y < -8) {
             body.setLinvel({ x: 0, y: 0, z: 0 }, true);
@@ -139,20 +142,14 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
             return;
         }
         const gate = gateOf(p);
-        const close = Math.hypot(gate.x-p.x, gate.z-p.z) <= 4;
+        const close = Math.hypot(gate.x-p.x, gate.z-p.z) <= reach;
         if (travel.requested && active && !display.current) {
             travel.requested = false;
             if (close) {
-                const exit = exitOf(gate);
-                const landing = worldPoint({x:0, y:0.18, z:0.95}, exit);
-                body.setTranslation(landing, true);
-                body.setLinvel({x:0,y:0,z:0}, true);
-                p = landing;
-                camera.rotation.set(0.105, exit.yaw + Math.PI, 0, "YXZ");
-                next.current = 0;
+                if (room.door !== undefined) send({type:"door", open:!room.door});
             } else {
                 camera.position.set(p.x, p.y + 0.35, p.z);
-                camera.lookAt(gate.x, 0.78, gate.z);
+                camera.lookAt(gate.x, gate.y + height/2, gate.z);
             }
         }
         const city = inCity(p);

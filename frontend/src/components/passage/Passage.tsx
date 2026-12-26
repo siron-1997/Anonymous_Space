@@ -1,8 +1,9 @@
-import { ReactNode, useMemo, useRef } from "react";
+import { ReactNode, useContext, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useFBO } from "@react-three/drei";
 import { DoubleSide, Group, Mesh, PerspectiveCamera, Plane, UnsignedByteType } from "three";
 import { OtherAvatars } from "../space/modules/Avatars";
+import { Navigation } from "./Navigation";
 import { Door } from "./Door";
 import { Town } from "./Town";
 import { cityGate, frameGate, gateOf, height, lakeGate, makeScissor, previewSize, width } from "./travel";
@@ -23,6 +24,7 @@ const fragment = `
     }`;
 
 export function Passage({ watching, children }: { watching:boolean; children:ReactNode }) {
+    const travel = useContext(Navigation);
     const lake = useRef<Group>(null!);
     const town = useRef<Group>(null!);
     const lakeFrame = useRef<Group>(null!);
@@ -50,9 +52,9 @@ export function Passage({ watching, children }: { watching:boolean; children:Rea
         frames.current.visible = !watching;
         if (watching) return;
         camera.updateMatrixWorld();
-        opening.current.position.set(gate.x,height/2,gate.z);
+        opening.current.position.set(gate.x,gate.y+height/2,gate.z);
         opening.current.rotation.y = gate.yaw;
-        opening.current.visible = camera.position.distanceToSquared(opening.current.position) < 24**2
+        opening.current.visible = travel.progress > 0 && camera.position.distanceToSquared(opening.current.position) < 24**2
             && view.scissor(camera,gate,w,h,target.scissor);
         if (!opening.current.visible) return;
         target.scissorTest = true;

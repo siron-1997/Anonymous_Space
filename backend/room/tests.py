@@ -63,7 +63,7 @@ class RoomTests(SimpleTestCase):
         a, b = Room(db, key), Room(db, key)
         clients = []
 
-        async def join(store, expected_video=None):
+        async def join(store, expected_video=None, door=False):
             # Two independent worker caches, one shared Redis hash.
             with patch("room.consumers.room", store):
                 ws = WebsocketCommunicator(application, "/ws", headers=[
@@ -74,6 +74,7 @@ class RoomTests(SimpleTestCase):
                 self.assertEqual(first["type"], "snapshot")
                 self.assertNotIn("channel_name", str(first))
                 self.assertEqual((first["cinema"] or {}).get("video"), expected_video)
+                self.assertIs(first["door"], door)
                 return ws, first["my_id"]
 
         async def until(ws, predicate):
@@ -123,6 +124,19 @@ class RoomTests(SimpleTestCase):
             await until(first, lambda m: m["type"] == "cinema_busy")
             await second.send_json_to(dict(type="cinema", action="clear", revision=resumed["revision"]))
             self.assertIsNone(await screen(first))
+            # Visitors must be near a door. Either side controls the same leaf.
+            await first.send_json_to(dict(type="door", open=True))
+            await first.send_json_to(dict(SPAWN, position=dict(x=-2.4, y=.15, z=10.6)))
+            self.assertFalse((await until(second, lambda m: any(
+                v["id"] == first_id for v in m.get("changed", []))))["door"])
+            await first.send_json_to(dict(type="door", open=True))
+            await until(second, lambda m: m.get("door") is True)
+            late, _ = await join(b, door=True)
+            await late.send_json_to(dict(SPAWN, position=dict(x=140, y=.15, z=5)))
+            await late.send_json_to(dict(type="door", open=False))
+            await until(first, lambda m: m.get("door") is False)
+            await late.disconnect()
+            clients.remove(late)
             await fourth.disconnect()
             clients.remove(fourth)
             await second.disconnect()
@@ -141,7 +155,7 @@ class RoomTests(SimpleTestCase):
             for ws in clients:
                 await ws.disconnect()
             remaining = await db.hlen(key)
-            await db.delete(key, a.screen_key)
+            await db.delete(key, a.screen_key, a.door_key)
             await db.aclose()
         self.assertEqual(remaining, 0)
 

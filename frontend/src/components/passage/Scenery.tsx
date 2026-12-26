@@ -53,6 +53,7 @@ export class Scenery {
         const solid = new BufferGeometry();
         solid.setAttribute("position",new Float32BufferAttribute(this.positions,3));
         solid.setAttribute("color",new Float32BufferAttribute(this.colors,3));
+        if (!this.labels.length) return {solid,letters:null,map:null};
         const canvas=document.createElement("canvas");
         const cols=Math.min(4,Math.max(1,this.labels.length));
         const rows=Math.max(1,Math.ceil(this.labels.length/cols));
@@ -101,13 +102,13 @@ export class Scenery {
 
 export function Model({ make }: {make:()=>Scenery}) {
     const {solid,letters,map}=useMemo(()=>make().build(),[make]);
-    useEffect(()=>()=>{solid.dispose();letters.dispose();map.dispose();},[solid,letters,map]);
+    useEffect(()=>()=>{solid.dispose();letters?.dispose();map?.dispose();},[solid,letters,map]);
     return <>
         <mesh geometry={solid}>
             <meshBasicMaterial vertexColors side={DoubleSide} fog={false} toneMapped={false} />
         </mesh>
-        <mesh geometry={letters}>
+        {letters && <mesh geometry={letters}>
             <meshBasicMaterial map={map} fog={false} toneMapped={false} />
-        </mesh>
+        </mesh>}
     </>;
 }
