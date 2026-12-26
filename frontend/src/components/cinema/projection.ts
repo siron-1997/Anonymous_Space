@@ -1,15 +1,34 @@
 import { Matrix4, PerspectiveCamera } from "three";
 
-export const screen = { width: 3.84, x: -1.12, y: 1.46, z: 3.9 };
-export const terminal = { x: 0.91, z: 7.7 };
+// Centered 1.1 m beyond the gap between Tree_10 and Tree_14 in mountain.glb.
+export const screen = { width: 3.84, x: 3.22, y: 1.46, z: 10.57, yaw: -2.28 };
+export const terminal = { x: 0.91, y: 0.105, z: 8.04, yaw: -1.72 };
+const sin = Math.sin(screen.yaw), cos = Math.cos(screen.yaw);
+
+export function screenPoint(right: number, up: number, front: number): [number, number, number] {
+    return [screen.x + right*cos + front*sin, screen.y + up, screen.z - right*sin + front*cos];
+}
+
+export function screenDepth(x: number, z: number) {
+    return (x-screen.x)*sin + (z-screen.z)*cos;
+}
+
+export function frameScreen(camera: PerspectiveCamera, width: number, height: number, rect: DOMRect) {
+    const scale = screen.width / Math.max(1, rect.width);
+    const distance = height * scale / (2 * Math.tan(camera.fov * Math.PI / 360));
+    camera.rotation.set(0, screen.yaw, 0);
+    camera.position.set(...screenPoint((width/2 - rect.left - rect.width/2) * scale,
+        (rect.top + rect.height/2 - height/2) * scale, distance));
+}
 
 // Leave the cross-origin player in one DOM node. CSS and WebGL use the same
 // camera, including perspective foreshortening as the viewer turns or walks.
 export function makeProjection() {
     const viewport = new Matrix4();
     const transform = new Matrix4();
-    const plane = new Matrix4().makeScale(screen.width / 960, -screen.width / 960, 1);
-    plane.setPosition(screen.x - screen.width/2, screen.y + screen.width * 9/32, screen.z);
+    const plane = new Matrix4().makeRotationY(screen.yaw)
+        .multiply(new Matrix4().makeScale(screen.width / 960, -screen.width / 960, 1));
+    plane.setPosition(...screenPoint(-screen.width/2, screen.width * 9/32, 0));
 
     return (camera: PerspectiveCamera, width: number, height: number) => {
         camera.updateMatrixWorld();
@@ -56,7 +75,7 @@ export function placePlayer(element: HTMLDivElement, camera: PerspectiveCamera,
     const youtube = element.dataset.source === "youtube";
     if (target) {
         transform = `translate(${target.left}px,${target.top}px) scale(${target.width/960},${target.height/540})`;
-    } else if (walking && camera.position.z > screen.z + camera.near) {
+    } else if (walking && screenDepth(camera.position.x, camera.position.z) > camera.near) {
         const m = project(camera, size.width, size.height).elements;
         if (youtube ? fitsScreen(m, size.width, size.height)
             : m[15] + Math.max(0, 960*m[3]) + Math.max(0, 540*m[7]) > camera.near) {

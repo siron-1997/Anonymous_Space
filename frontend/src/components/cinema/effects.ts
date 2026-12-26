@@ -1,6 +1,6 @@
 import { createContext } from "react";
 import { Color } from "three";
-import { screen } from "./projection";
+import { screen, screenDepth } from "./projection";
 
 export function acoustics(distance: number, behind: boolean, blocked: boolean) {
     const d = Math.max(0, distance - 1);
@@ -28,7 +28,7 @@ export class CinemaEffects {
 
     update(x: number, y: number, z: number, yaw: number, blocked: boolean) {
         const dx = screen.x - x, dy = screen.y - y, dz = screen.z - z;
-        const {volume, cutoff} = acoustics(Math.hypot(dx, dy, dz), dz > 0, blocked);
+        const {volume, cutoff} = acoustics(Math.hypot(dx, dy, dz), screenDepth(x, z) < 0, blocked);
         this.attenuation = volume;
         // Express the screen in listener coordinates. The Web Audio listener faces -Z.
         const c = Math.cos(yaw), s = Math.sin(yaw);

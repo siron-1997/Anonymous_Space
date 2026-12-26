@@ -1,12 +1,13 @@
-import React, { useContext, useEffect, useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
+import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
 import { Clone, Html, useGLTF, useKeyboardControls } from "@react-three/drei";
-import { RapierRigidBody, RigidBody, useRapier } from "@react-three/rapier";
-import { Quaternion, Vector3 } from "three";
+import { CapsuleCollider, RapierRigidBody, RigidBody, useBeforePhysicsStep, useRapier } from "@react-three/rapier";
+import { Group, Quaternion, Vector3 } from "three";
 import { VisitorContext } from "@/App";
 import { Pose, poseChanged, SendJsonMessage, Visitor } from "@/types/websocket";
 import { Effects } from "../../cinema/effects";
-import { makeProjection, placePlayer, screen, terminal } from "../../cinema/projection";
+import { walkingVelocity } from "./walking";
+import { frameScreen, makeProjection, placePlayer, screen, terminal } from "../../cinema/projection";
 
 type View = {
     active: boolean;
@@ -27,9 +28,20 @@ export default function Avatars(view: View) {
 const Avatar = React.memo(function Avatar({ visitor }: { visitor: Visitor }) {
     const { scene } = useGLTF("/models/gltf/ghost_other.glb");
     const { position: p, quaternion: q } = visitor;
+    const avatar = useRef<Group>(null);
+    const label = useRef<HTMLDivElement>(null);
+    useFrame(({ camera }) => {
+        // Several visitors can spawn at the same point. Don't put the camera inside a ghost.
+        const dx = camera.position.x - p.x, dz = camera.position.z - p.z;
+        const visible = dx*dx + dz*dz > 0.32**2 || Math.abs(camera.position.y - p.y - 0.13) > 0.38;
+        if (avatar.current && avatar.current.visible !== visible) {
+            avatar.current.visible = visible;
+            if (label.current) label.current.style.visibility = visible ? "visible" : "hidden";
+        }
+    });
     return (
-        <group name={visitor.id} position={[p.x, p.y, p.z]}>
-            <Html position={[0, 0.5, 0]} center className="d-flex gap-1 fs-4 fw-bolder">
+        <group ref={avatar} name={visitor.id} position={[p.x, p.y, p.z]}>
+            <Html ref={label} position={[0, 0.5, 0]} center className="d-flex gap-1 fs-4 fw-bolder">
                 <span className="text-primary">ID:</span>
                 <span className="text-success">{visitor.id.slice(0, 8)}</span>
             </Html>
@@ -38,6 +50,7 @@ const Avatar = React.memo(function Avatar({ visitor }: { visitor: Visitor }) {
     );
 });
 
+const start: [number, number, number] = [-1.9, 0.3, 7.75];
 const up = new Vector3(0, 1, 0);
 const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, setNear }: View & { send: SendJsonMessage }) {
     const fx = useContext(Effects);
@@ -46,28 +59,51 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
     const previousLook = useRef<Quaternion | null>(null);
     const near = useRef(false);
     const bodyRef = useRef<RapierRigidBody>(null);
-    const { scene } = useGLTF("/models/gltf/ghost_me.glb");
+    const camera = useThree(state => state.camera);
+    useLayoutEffect(() => {
+        camera.position.set(start[0], 0.5, start[2]);
+        camera.lookAt(screen.x, 1.16, screen.z);
+    }, [camera]);
     const [subscribe, keys] = useKeyboardControls();
     const { rapier, world } = useRapier();
     const sent = useRef<Pose | null>(null);
     const next = useRef(0);
     const motion = useMemo(() => ({
-        direction: new Vector3(), impulse: new Vector3(), rotation: new Quaternion(),
+        direction: new Vector3(), rotation: new Quaternion(),
     }), []);
 
     useEffect(() => subscribe(state => state.jump, pressed => {
         const body = bodyRef.current;
         if (!active || !pressed || !body) return;
         const ray = new rapier.Ray(body.translation(), { x: 0, y: -1, z: 0 });
-        if (world.castRay(ray, 0.4, true, undefined, undefined, undefined, body)) {
-            body.applyImpulse({ x: 0, y: 0.13, z: 0 }, true);
+        const velocity = body.linvel();
+        if (velocity.y <= 0.1 && world.castRay(ray, 0.21, true, undefined, undefined, undefined, body)) {
+            velocity.y = 3.55;
+            body.setLinvel(velocity, true);
         }
     }), [active, subscribe, rapier, world]);
 
-    useFrame(({ camera, size }, delta) => {
+    useBeforePhysicsStep(physics => {
+        const body = bodyRef.current;
+        if (!body) return;
+        const { forward, backward, leftward, rightward } = keys();
+        camera.getWorldDirection(motion.direction);
+        const velocity = walkingVelocity(body.linvel(), motion.direction,
+            active ? Number(forward) - Number(backward) : 0,
+            active ? Number(rightward) - Number(leftward) : 0, physics.timestep);
+        body.setLinvel(velocity, true);
+    });
+
+    useFrame(({ size }) => {
         const body = bodyRef.current;
         if (!body) return;
         const p = body.translation();
+        // Recover if the avatar falls beyond the terrain before reporting an invalid pose.
+        if (p.y < -8) {
+            body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+            body.setTranslation({ x: start[0], y: start[1], z: start[2] }, true);
+            return;
+        }
         const nearby = Math.hypot(p.x - terminal.x, p.z - terminal.z) <= 3;
         if (nearby !== near.current) {
             near.current = nearby;
@@ -77,21 +113,16 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
         if (target && "fov" in camera) {
             // Match the physical 3D screen to the unobstructed, native iframe viewport.
             previousLook.current ??= camera.quaternion.clone();
-            const rect = target;
-            const scale = screen.width / Math.max(1, rect.width);
-            const distance = size.height * scale / (2 * Math.tan(camera.fov * Math.PI / 360));
-            camera.quaternion.identity();
-            camera.position.set(screen.x + (size.width/2 - rect.left - rect.width/2) * scale,
-                screen.y + (rect.top + rect.height/2 - size.height/2) * scale, screen.z + distance);
+            frameScreen(camera, size.width, size.height, target);
         } else {
             if (previousLook.current) camera.quaternion.copy(previousLook.current);
             previousLook.current = null;
-            camera.position.set(p.x, p.y + 0.35, p.z - 0.15);
+            camera.position.set(p.x, p.y + 0.35, p.z);
         }
         if (surface.current && "fov" in camera) {
             placePlayer(surface.current, camera, size, target, active, project);
         }
-        const { direction, impulse, rotation } = motion;
+        const { direction, rotation } = motion;
         camera.getWorldDirection(direction);
         const now = performance.now();
         if (now >= nextAudio.current) {
@@ -106,10 +137,6 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
         }
         const angle = Math.atan2(direction.x, direction.z) - Math.PI / 2;
         rotation.setFromAxisAngle(up, angle);
-        body.setRotation(rotation, true);
-        const { forward, backward, leftward, rightward } = keys();
-        impulse.set(Number(forward) - Number(backward), 0, Number(rightward) - Number(leftward));
-        if (active) body.applyImpulse(impulse.multiplyScalar(0.2 * delta).applyQuaternion(rotation), true);
 
         if (now < next.current) return;
         next.current = now + 100;
@@ -119,9 +146,8 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
     });
 
     return (
-        <RigidBody ref={bodyRef} colliders="cuboid" canSleep={false} friction={5}
-            position={[0, 0.3, 10]} quaternion={[0, 0, 0, 1]} includeInvisible>
-            <primitive object={scene} visible={false} scale={0.1} />
+        <RigidBody ref={bodyRef} ccd colliders={false} lockRotations canSleep={false} position={start}>
+            <CapsuleCollider args={[0.13, 0.14]} position={[0, 0.126, 0]} friction={0} />
         </RigidBody>
     );
 });

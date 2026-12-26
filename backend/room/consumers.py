@@ -17,7 +17,7 @@ log = logging.getLogger(__name__)
 INTERVAL = 0.1
 LEASE = 30
 SPAWN = {
-    "position": {"x": 0, "y": 0.3, "z": 10},
+    "position": {"x": -1.9, "y": 0.3, "z": 7.75},
     "quaternion": {"x": 0, "y": 0, "z": 0, "w": 1},
 }
 

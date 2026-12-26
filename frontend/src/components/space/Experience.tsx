@@ -53,7 +53,7 @@ const Experience: React.FC<Props> = ({ weatherData, timePoint, setIsLocked, acti
                 {!watching && <Section />}
                 {/* アバター */}
                 <Avatars active={active} display={display} surface={surface} setNear={setNear} />
-                <StageScreen timePoint={timePoint} />
+                <StageScreen timePoint={timePoint} watching={watching} />
                 {/* ステージ */}
                 <Stage description={weatherData.weather[0].description} timePoint={timePoint} />
                 {/* シャドウベイク */}

@@ -1,6 +1,6 @@
 import { createRef, useState } from "react";
 import { PerspectiveCamera, Vector3 } from "three";
-import { makeProjection, screen as panel } from "./projection";
+import { makeProjection, screenPoint, screen as panel } from "./projection";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { VisitorContext } from "@/App";
 import { positionOf, videoId } from "@/types/cinema";
@@ -76,13 +76,13 @@ test("the same player stays mounted while walking and local exit leaves the room
 test("projected player corners match the WebGL screen when viewed at an angle", () => {
     const project = makeProjection();
     const camera = new PerspectiveCamera(45, 1280/720, 0.01, 400);
-    camera.position.set(2, 0.6, 10);
+    camera.position.set(...screenPoint(2, -0.86, 6));
     camera.lookAt(panel.x, panel.y, panel.z);
     const matrix = project(camera, 1280, 720);
     for (const x of [0, 960]) for (const y of [0, 540]) {
         const css = new Vector3(x, y, 0).applyMatrix4(matrix);
-        const scene = new Vector3(panel.x + (x-480)*panel.width/960,
-            panel.y + (270-y)*panel.width/960, panel.z).project(camera);
+        const scene = new Vector3(...screenPoint((x-480)*panel.width/960,
+            (270-y)*panel.width/960, 0)).project(camera);
         expect(css.x).toBeCloseTo((1+scene.x)*640, 5);
         expect(css.y).toBeCloseTo((1-scene.y)*360, 5);
     }

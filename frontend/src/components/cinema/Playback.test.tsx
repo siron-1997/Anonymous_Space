@@ -1,10 +1,10 @@
 import { act, render } from "@testing-library/react";
-import { Color, PerspectiveCamera } from "three";
+import { Color, PerspectiveCamera, Vector3 } from "three";
 import { videoId } from "@/types/cinema";
 import { acoustics, CinemaEffects, Effects } from "./effects";
 import { sampleHalves } from "./LocalFilm";
 import PlayerView from "./Player";
-import { makeProjection, placePlayer, screen } from "./projection";
+import { frameScreen, makeProjection, placePlayer, screen, screenPoint, screenDepth } from "./projection";
 
 test("only same-origin media paths are shared and query data stays local", () => {
     const path = "/media/Watch_01-test.webm";
@@ -44,6 +44,24 @@ test("distance, obstacles and the rear of the screen reduce level and treble", (
     expect(pan.mock.calls[0][4]).toBeCloseTo(fx.master);
 });
 
+test("the rotated screen fits the theater viewport and attenuates sound behind it", () => {
+    const camera = new PerspectiveCamera(45, 1280/720, 0.01, 400);
+    const rect = new DOMRect(320, 82, 640, 360);
+    frameScreen(camera, 1280, 720, rect);
+    const matrix = makeProjection()(camera, 1280, 720);
+    const corner = new Vector3(960, 540, 0).applyMatrix4(matrix);
+    expect(corner.x).toBeCloseTo(rect.right);
+    expect(corner.y).toBeCloseTo(rect.bottom);
+    const fx = new CinemaEffects();
+    const front = screenPoint(0, 0, 2);
+    const back = screenPoint(0, 0, -2);
+    expect(screenDepth(front[0], front[2])).toBeCloseTo(2);
+    fx.update(...front, 0, false);
+    const level = fx.attenuation;
+    fx.update(...back, 0, false);
+    expect(fx.attenuation).toBeCloseTo(level * 0.48);
+});
+
 test("turning away docks the same YouTube player and turning back never pauses or seeks", async () => {
     const originalObserver = window.IntersectionObserver;
     const originalYT = window.YT;
@@ -75,10 +93,10 @@ test("turning away docks the same YouTube player and turning back never pauses o
         const iframe = host.querySelector("iframe");
         expect(iframe).not.toBeNull();
         const camera = new PerspectiveCamera(45, 1280/720, 0.01, 400);
-        camera.position.set(screen.x, screen.y, 10);
+        camera.position.set(...screenPoint(0, 0, 6));
         const project = makeProjection();
         const turn = (yaw: number) => {
-            camera.rotation.y = yaw;
+            camera.rotation.y = screen.yaw + yaw;
             placePlayer(host, camera, {width:1280, height:720}, undefined, true, project);
             return host.style.transform;
         };

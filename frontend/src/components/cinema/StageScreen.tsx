@@ -7,7 +7,7 @@ import type { TimePoint } from "@/types/weather";
 import { isLocalVideo } from "@/types/cinema";
 import { PersonalPlayback } from "./effects";
 import { ScreenLight } from "./ScreenLight";
-import { screen, terminal } from "./projection";
+import { screen, screenPoint, terminal } from "./projection";
 
 const scale = screen.width / 9.6;
 
@@ -19,7 +19,7 @@ function Panel({ at, size, color }: { at: Triple; size: Triple; color: string })
     </mesh>;
 }
 
-export function StageScreen({ timePoint }: { timePoint: TimePoint }) {
+export function StageScreen({ timePoint, watching }: { timePoint: TimePoint; watching: boolean }) {
     const personal = useContext(PersonalPlayback);
     const showing = useContext(VisitorContext).lastMessageData.cinema;
     const [poster, consoleFace] = useTexture(["/cinema.svg", "/terminal.svg"]);
@@ -28,14 +28,14 @@ export function StageScreen({ timePoint }: { timePoint: TimePoint }) {
     return <>
         <ScreenLight timePoint={timePoint} playing={personal ?? showing?.playing} />
         {personal === undefined && (!showing || !isLocalVideo(showing.video)) &&
-            <group position={[screen.x, screen.y + 1.32, screen.z]}>
+            <group position={[screen.x, screen.y + (watching ? 1.32 : 1.43), screen.z]}>
                 <Float speed={1.7} rotationIntensity={0} floatIntensity={0.12}>
                     <Html center distanceFactor={6.3} zIndexRange={[3, 1]} style={{pointerEvents:"none"}}>
                         <div className="lake-light-note">YouTube などの外部動画は、映像の色を照明に反映できません</div>
                     </Html>
                 </Float>
             </group>}
-        <group position={[screen.x, screen.y, screen.z]} scale={scale}>
+        <group position={[screen.x, screen.y, screen.z]} rotation={[0, screen.yaw, 0]} scale={scale}>
             <Panel at={[0, 0, -0.16]} size={[10, 5.8, 0.28]} color="#111423" />
             <Panel at={[0, 0, -0.025]} size={[9.66, 5.46, 0.04]} color="#67738a" />
             <mesh>
@@ -50,10 +50,10 @@ export function StageScreen({ timePoint }: { timePoint: TimePoint }) {
             <Panel at={[0, -2.82, 0]} size={[1.2, 0.045, 0.04]} color={light} />
         </group>
         <RigidBody type="fixed" colliders={false}>
-            <CuboidCollider position={[screen.x, screen.y, screen.z - 0.07]} args={[5 * scale, 2.9 * scale, 0.065]} />
-            <CuboidCollider position={[terminal.x, 0.25, terminal.z]} args={[0.26, 0.26, 0.18]} />
+            <CuboidCollider position={screenPoint(0, 0, -0.07)} rotation={[0, screen.yaw, 0]} args={[5 * scale, 2.9 * scale, 0.065]} />
+            <CuboidCollider position={[terminal.x, terminal.y + 0.25, terminal.z]} rotation={[0, terminal.yaw, 0]} args={[0.26, 0.26, 0.18]} />
         </RigidBody>
-        <group position={[terminal.x, 0, terminal.z]} rotation={[0, -0.42, 0]} scale={0.78}>
+        <group visible={!watching} position={[terminal.x, terminal.y, terminal.z]} rotation={[0, terminal.yaw, 0]} scale={0.78}>
             <Panel at={[0, 0.04, 0]} size={[0.55, 0.08, 0.42]} color="#141828" />
             <Panel at={[0, 0.225, 0]} size={[0.28, 0.34, 0.14]} color="#2d3446" />
             <Panel at={[0, 0.215, 0.075]} size={[0.025, 0.24, 0.01]} color={light} />
