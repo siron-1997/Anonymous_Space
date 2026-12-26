@@ -1,10 +1,10 @@
-# env
 .env
-
-# python environment
+.env.*
+!.env.example
+.tools/
 .venv/
-# Ignore all __pycache__ directories in the backend directory
-backend/**/__pycache__/
-
-# Assets
+__pycache__/
+*.pyc
 assets/excel
+frontend/dist/
+backend/staticfiles/

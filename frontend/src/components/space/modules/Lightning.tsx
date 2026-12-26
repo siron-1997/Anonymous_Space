@@ -31,7 +31,7 @@ const Lightning: React.FC<Props> = ({ description }) => {
     });
 
     useEffect(() => {
-        if (pointLightHelper.current !== undefined) {
+        if (pointLightHelper.current) {
             pointLightHelper.current.visible = false;
         }
     }, [pointLightHelper]);

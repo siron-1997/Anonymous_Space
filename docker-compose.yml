@@ -1,89 +1,63 @@
-version: "3"
-
 services:
-
   database:
-    image: "postgres:14"
-    container_name: "database"
-    privileged: true
-    volumes:
-      - db-data:/var/lib/postgresql/data
-      - type: "bind"
-        source: "./data/init.sql"
-        target: "/docker-entrypoint-initdb.d/init.sql"
-    restart: "always"
+    image: postgres:16-alpine
     environment:
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_HOST: ${POSTGRES_HOST}
-    ports:
-      - "${POSTGRES_PORT}:${POSTGRES_PORT}"
-    networks:
-      - "anonymouse_space_net"
-  # Redis
+      POSTGRES_DB: ${POSTGRES_DB:-space}
+      POSTGRES_USER: ${POSTGRES_USER:-space}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - db16:/var/lib/postgresql/data
+      - ./data/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    networks: [private]
+
   redis:
-    image: "redis:alpine"
-    container_name: "redis"
-    ports:
-      - "6379:6379"
-    volumes:
-      - "redis-data:/data"
-    networks:
-      - "anonymouse_space_net"
-  # Django
+    image: redis:8-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    networks: [private]
+
   backend:
-    build:
-      context: "./backend"
-      dockerfile: "Dockerfile"
-    image: "anonymouse_space_backend:1"
-    container_name: "backend"
-    volumes:
-      - type: "bind"
-        source: "./backend"
-        target: "/code"
-    restart: "always"
+    build: ./backend
     depends_on:
-      - "redis"
-      - "database"
+      redis: { condition: service_healthy }
+      database: { condition: service_healthy }
     environment:
-      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY}
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
+      DJANGO_DEBUG: "0"
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY}
+      APP_ORIGINS: ${APP_ORIGINS:?Set APP_ORIGINS}
+      HSTS_SUBDOMAINS: ${HSTS_SUBDOMAINS:-0}
+      HSTS_PRELOAD: ${HSTS_PRELOAD:-0}
+      POSTGRES_DB: ${POSTGRES_DB:-space}
+      POSTGRES_USER: ${POSTGRES_USER:-space}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_HOST: ${POSTGRES_HOST}
-      POSTGRES_PORT: ${POSTGRES_PORT}
-    ports:
-      - "8000:8000"
-    networks:
-      - "anonymouse_space_net"
-  # React
+      POSTGRES_HOST: database
+      POSTGRES_PORT: "5432"
+      REDIS_URL: redis://redis:6379/0
+      OPEN_WEATHER_MAP_API_KEY: ${OPEN_WEATHER_MAP_API_KEY:-}
+    networks: [private, web]
+
   frontend:
-    build:
-      context: "./frontend"
-      dockerfile: "Dockerfile"
-    image: "anonymouse_space_frontend:1"
-    container_name: "frontend"
-    volumes:
-      - type: "bind"
-        source: "./frontend"
-        target: "/usr/src/app"
-      - "react-node-modules:/usr/src/app/node_modules"
-    restart: "always"
-    depends_on:
-      - "redis"
-      - "database"
-      - "backend"
+    build: ./frontend
+    depends_on: [backend]
     ports:
-      - "3000:3000"
-    networks:
-      - "anonymouse_space_net"
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    networks: [web]
 
 networks:
-  anonymouse_space_net:
-    driver: "bridge"
+  private:
+    internal: true
+  web:
 
 volumes:
-  db-data:
-  redis-data:
-  react-node-modules:
+  db16:

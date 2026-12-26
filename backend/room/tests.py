@@ -1,0 +1,132 @@
+import asyncio
+import json
+import os
+import uuid
+from unittest.mock import patch
+
+import requests
+from channels.testing import WebsocketCommunicator
+from django.conf import settings
+from django.test import Client, SimpleTestCase, override_settings
+from redis.asyncio import Redis
+
+from config.asgi import application
+from room.consumers import Room, SPAWN, parse_pose
+
+
+class RoomTests(SimpleTestCase):
+    def test_pose(self):
+        self.assertEqual(parse_pose(json.dumps(SPAWN)), SPAWN)
+        for value in [None, "", "x"*513, "[]", "{}",
+                      json.dumps(dict(SPAWN, position={"x": 501, "y": 0, "z": 0})),
+                      json.dumps(dict(SPAWN, position={"x": True, "y": 0, "z": 0})),
+                      json.dumps(dict(SPAWN, quaternion=dict(x=0, y=0, z=0, w=0)))]:
+            with self.assertRaises(ValueError):
+                parse_pose(value)
+
+    async def test_origin(self):
+        for headers in ([], [(b"origin", b"https://other.invalid")]):
+            client = WebsocketCommunicator(application, "/ws", headers=headers)
+            self.assertFalse((await client.connect())[0])
+            await client.disconnect()
+
+    async def test_workers(self):
+        key = "test:" + uuid.uuid4().hex
+        if os.getenv("TEST_REDIS_URL"):
+            db = Redis.from_url(os.environ["TEST_REDIS_URL"], decode_responses=True)
+        else:
+            from fakeredis import FakeAsyncRedis
+            db = FakeAsyncRedis(version=(8, 0), decode_responses=True)
+
+        a, b = Room(db, key), Room(db, key)
+        clients = []
+
+        async def join(store):
+            # Two independent worker caches, one shared Redis hash.
+            with patch("room.consumers.room", store):
+                ws = WebsocketCommunicator(application, "/ws", headers=[
+                    (b"origin", settings.WS_ORIGINS[0].encode())])
+                self.assertTrue((await ws.connect())[0])
+                clients.append(ws)
+                first = await ws.receive_json_from()
+                self.assertEqual(first["type"], "snapshot")
+                self.assertNotIn("channel_name", str(first))
+                return ws, first["my_id"]
+
+        async def until(ws, predicate):
+            async with asyncio.timeout(4):
+                while True:
+                    message = await ws.receive_json_from(timeout=3)
+                    if predicate(message):
+                        return message
+
+        try:
+            first, first_id = await join(a)
+            second, second_id = await join(b)
+            third, third_id = await join(a)
+            await until(first, lambda m: third_id in [x["id"] for x in m["changed"]])
+            await until(second, lambda m: third_id in [x["id"] for x in m["changed"]])
+            self.assertEqual(set((await b.read(True))), {first_id, second_id, third_id})
+            for x in (1, 2, 3):
+                await second.send_json_to(dict(SPAWN, position={"x": x, "y": 0.3, "z": 10}))
+            for ws in (first, third):
+                await until(ws, lambda m: any(v["id"] == second_id and v["position"]["x"] == 3
+                                              for v in m["changed"]))
+            await second.disconnect()
+            clients.remove(second)
+            for ws in (first, third):
+                await until(ws, lambda m: second_id in m["left"])
+            self.assertEqual(await db.hlen(key), 2)
+            await a.put("expired", SPAWN)
+            self.assertGreater((await db.httl(key, "expired"))[0], 0)
+            await db.hexpire(key, 0, "expired")
+            self.assertNotIn("expired", await b.read(True))
+            await first.send_json_to({})
+            self.assertEqual((await first.receive_output())["type"], "websocket.close")
+            await until(third, lambda m: first_id in m["left"])
+        finally:
+            for ws in clients:
+                await ws.disconnect()
+            remaining = await db.hlen(key)
+            await db.delete(key)
+            await db.aclose()
+        self.assertEqual(remaining, 0)
+
+
+@override_settings(ALLOWED_HOSTS=["testserver"], OPEN_WEATHER_MAP_API_KEY="test-only")
+class WeatherTests(SimpleTestCase):
+    def setUp(self):
+        self.browser = Client(enforce_csrf_checks=True)
+        self.token = self.browser.get("/get-weather", secure=True).json()["csrf"]
+
+    def post(self, **body):
+        return self.browser.post("/get-weather", body, content_type="application/json",
+                                 secure=True, HTTP_X_CSRFTOKEN=self.token,
+                                 HTTP_ORIGIN="https://testserver")
+
+    @patch("config.views.requests.get")
+    def test_weather(self, get):
+        self.assertEqual(self.browser.post("/get-weather", secure=True).status_code, 403)
+        self.assertEqual(self.post(lat=100, lon=0).status_code, 400)
+        get.assert_not_called()
+        get.return_value.status_code = 200
+        get.return_value.json.return_value = {
+            "coord": {}, "weather": [{"description": "clear sky"}],
+            "main": {"humidity": 20}, "clouds": {"all": 0},
+            "sys": {"sunrise": 10, "sunset": 20},
+        }
+        response = self.post(lat=12.345, lon=45.678)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("coord", response.json())
+        self.assertTrue(get.call_args.args[0].startswith("https://"))
+        self.assertEqual(get.call_args.kwargs["params"]["lat"], 12.3)
+        get.return_value.json.return_value = {}
+        self.assertEqual(self.post(lat=0, lon=0).status_code, 502)
+        get.return_value.status_code = 429
+        self.assertEqual(self.post(lat=0, lon=0).status_code, 502)
+        get.side_effect = requests.Timeout
+        self.assertEqual(self.post(lat=0, lon=0).status_code, 502)
+
+    @override_settings(OPEN_WEATHER_MAP_API_KEY="")
+    def test_no_key(self):
+        self.assertEqual(self.post(lat=0, lon=0).status_code, 503)

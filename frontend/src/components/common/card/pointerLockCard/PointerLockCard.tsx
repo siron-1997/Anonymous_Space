@@ -13,7 +13,7 @@ const PointerLockCard: React.FC<Props> = ({ isLocked }) => {
         <div className={`${classNames} ${isLocked ? s.lock : s.unlock} ${s.pointer_lock_card}`}>
             <div className="container d-flex justify-content-center align-items-center">
                 <div className={`w-75 h-40 ${s.card}`}>
-                    <p className="text-light">Click "Start" to begin your tour of the anonymous space.</p>
+                    <p className="text-light">WASD で移動・マウスまたはドラッグで視点変更・Esc で戻る</p>
                     <div className="d-flex justify-content-center align-items-center">
                         <img
                             src="/images/arrow.svg"
@@ -22,7 +22,7 @@ const PointerLockCard: React.FC<Props> = ({ isLocked }) => {
                             height={iconSize}
                             style={{ transform: `rotate(${180}deg)` }}
                         />
-                        <strong className={`fs-1 text-white ${s.start}`}>Start</strong>
+                        <button id="enter-space" className={`btn border-0 fw-bold fs-1 text-white ${s.start}`}>Start</button>
                         <img
                             src="/images/arrow.svg"
                             alt="<"

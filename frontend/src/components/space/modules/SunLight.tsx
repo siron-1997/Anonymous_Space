@@ -20,7 +20,7 @@ const SunLight: React.FC<Props> = ({ description, timePoint }) => {
           intensity: number = getSunIntensity(description, timePoint);
 
     useEffect(() => {
-        if (sunLightHelper.current !== undefined) {
+        if (sunLightHelper.current) {
             sunLightHelper.current.visible = false;
         }
     }, [sunLightHelper]);

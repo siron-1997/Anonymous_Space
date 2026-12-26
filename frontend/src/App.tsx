@@ -1,80 +1,81 @@
-import React, { useEffect, useState, Suspense } from 'react';
-import useWebSocket, { ReadyState } from 'react-use-websocket';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Loading } from "@/components/etc";
 import { Space } from "@/components/space";
 import { PointerLockCard, Interface, Layout, SessionStatus } from "@/components/common";
-import { initialLastMessageData } from "@/data/initial-last-message";
-import { SendJsonMessage, LastMessage } from "@/types/websocket";
+import { applyUpdate, LastMessage, SendJsonMessage, socketUrl } from "@/types/websocket";
 import "bootstrap/dist/css/bootstrap.min.css";
-import './App.css';
+import "./App.css";
 
-type Context = {
-  lastMessageData: LastMessage;
-  sendJsonMessage: SendJsonMessage;
-}
-
+type Context = { lastMessageData: LastMessage; sendJsonMessage: SendJsonMessage };
 export const VisitorContext = React.createContext<Context>({
-  lastMessageData: initialLastMessageData,
-  sendJsonMessage: null
+  lastMessageData: { my_id: "", visitor_info: [] }, sendJsonMessage: () => false,
 });
 
-const App: React.FC = () => {
-  const [isLocked, setIsLocked] = useState<boolean>(false);
-  // webSocketパス
-  const socketUrl: string = 'ws://localhost:8000/ws';
-
-  const {
-    // sendMessage,
-    sendJsonMessage,
-    lastMessage,
-    readyState
-  } = useWebSocket(socketUrl);
-
-  const connectionStatus = {
-    [ReadyState.CONNECTING]: 'Connecting',
-    [ReadyState.OPEN]: 'Open',
-    [ReadyState.CLOSING]: 'Closing',
-    [ReadyState.CLOSED]: 'Closed',
-    [ReadyState.UNINSTANTIATED]: 'Uninstantiated',
-  }
-
+export default function App() {
+  const [isLocked, setIsLocked] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [room, setRoom] = useState<LastMessage | null>(null);
+  const socket = useRef<WebSocket | null>(null);
+  const sendJsonMessage = useCallback<SendJsonMessage>(pose => {
+    const ws = socket.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > 4096) return false;
+    ws.send(JSON.stringify(pose));
+    return true;
+  }, []);
 
   useEffect(() => {
-    if (process.env.NODE_ENV === "development") {
-      console.log(`接続ステータス: ${connectionStatus[readyState]}`);
+    const ws = new WebSocket(socketUrl(window.location));
+    socket.current = ws;
+    let latest: LastMessage | null = null;
+    const timeout = window.setTimeout(fail, 10000);
+    function fail() {
+      if (socket.current !== ws) return;
+      clearTimeout(timeout);
+      socket.current = null;
+      ws.close();
+      setRoom(null);
+      setIsLocked(false);
+      setFailed(true);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connectionStatus[readyState]]);
-
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (process.env.NODE_ENV === "development") {
-      if (lastMessage !== null) {
-        const data: any = JSON.parse(lastMessage?.data);
-        console.log("訪問者数: " + data?.visitor_info?.length);
-        console.log("訪問者の情報:", data?.visitor_info);
-      }
-    }
-  }, [lastMessage]);
+    ws.onmessage = event => {
+      if (socket.current !== ws) return;
+      try {
+        latest = applyUpdate(latest, JSON.parse(event.data));
+        clearTimeout(timeout);
+        setRoom(latest);
+      } catch { fail(); }
+    };
+    ws.onerror = ws.onclose = fail;
+    return () => {
+      clearTimeout(timeout);
+      socket.current = null;
+      ws.close();
+    };
+  }, [attempt]);
 
   return (
     <div className="App">
       <Suspense fallback={<Loading />}>
         <Layout isLocked={isLocked}>
-          {lastMessage && (
-            <VisitorContext.Provider
-              value={{ lastMessageData: JSON.parse(lastMessage?.data), sendJsonMessage }}
-            >
-              <Space setIsLocked={setIsLocked} />
+          {room ? (
+            <VisitorContext.Provider value={{ lastMessageData: room, sendJsonMessage }}>
+              <Space isLocked={isLocked} setIsLocked={setIsLocked} />
               <Interface isLocked={isLocked} />
               <SessionStatus isLocked={isLocked} />
               <PointerLockCard isLocked={isLocked} />
             </VisitorContext.Provider>
+          ) : (
+            <div className="vh-100 d-flex flex-column justify-content-center align-items-center bg-dark text-white">
+              <p role="status">{failed ? "空間に接続できませんでした。" : "空間に接続しています…"}</p>
+              {failed && <button className="btn btn-light" onClick={() => {
+                setFailed(false);
+                setAttempt(n => n + 1);
+              }}>再接続</button>}
+            </div>
           )}
         </Layout>
       </Suspense>
     </div>
   );
 }
-
-export default App;

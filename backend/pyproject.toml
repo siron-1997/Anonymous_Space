@@ -1,0 +1,19 @@
+[project]
+name = "anonymous-space"
+version = "0.2.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "Django>=5.2.12,<5.3",
+  "channels>=4.3,<5",
+  "daphne>=4.2,<5",
+  "psycopg[binary]>=3.2,<4",
+  "requests>=2.33,<3",
+  "redis>=6,<9",
+  "python-dotenv>=1,<2",
+]
+
+[dependency-groups]
+dev = [
+    "fakeredis>=2.31,<3",
+    "websockets>=15,<18",
+]
