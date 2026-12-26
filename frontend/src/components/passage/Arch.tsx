@@ -1,14 +1,48 @@
-import { useContext, useRef } from "react";
+import { useContext, useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { CuboidCollider, RapierCollider, RigidBody, useBeforePhysicsStep } from "@react-three/rapier";
-import { Group, Shape } from "three";
+import { AdditiveBlending, CanvasTexture, DoubleSide, Float32BufferAttribute, Group, RepeatWrapping, Shape, SRGBColorSpace, Texture } from "three";
 import { Model, Point, Scenery } from "./Scenery";
+import { glow, grainCanvas } from "./Door";
 import { Navigation } from "./Navigation";
 import { archHeight as h, archWidth, Gate, linked, passable } from "./travel";
 
 const r=archWidth/2, spring=h-r, jamb=.042, swing=2.06;
 const sides=[-1,1];
-const bronze="#af7137", iron="#372e30";
+const bronze="#884b2e", iron="#322624";
+// Clear the full sweep of the right leaf, including the handle.
+const dialX=.73, dialZ=.19;
+
+function grain() {
+    const map=new CanvasTexture(grainCanvas("#d6c3ac"));
+    map.colorSpace=SRGBColorSpace;
+    map.wrapS=map.wrapT=RepeatWrapping;
+    map.anisotropy=4;
+    return map;
+}
+
+function Timber({make,map,offset=0}:{make:()=>Scenery;map:Texture;offset?:number}) {
+    const geometry=useMemo(()=>{
+        const {solid}=make().build();
+        const p=solid.getAttribute("position"), uv=[];
+        for(let i=0;i<p.count;i++){
+            const x=p.getX(i), y=p.getY(i), z=p.getZ(i);
+            const rail=make===leaf && Math.abs(z)>=.019 && x> .0621 &&
+                (Math.abs(y-.238)<.04 || Math.abs(y-.543)<.04);
+            // Turn the grain with the horizontal rails.
+            uv.push((rail?y:x)*2.6+offset,(rail?x:y)+.45*z);
+        }
+        solid.setAttribute("uv",new Float32BufferAttribute(uv,2));
+        solid.computeVertexNormals();
+        return solid;
+    },[make,offset]);
+    useEffect(()=>()=>geometry.dispose(),[geometry]);
+    return <mesh geometry={geometry}>
+        <meshLambertMaterial map={map} vertexColors side={DoubleSide} emissive="#402318"
+            emissiveMap={map} fog={false} toneMapped={false}/>
+    </mesh>;
+}
+
 const arc=(radius:number,a:number,z:number):Point=>[radius*Math.cos(a),spring+radius*Math.sin(a),z];
 export const aperture=new Shape();
 aperture.moveTo(-r,0);
@@ -30,7 +64,7 @@ function frame() {
             const d=.043*side;
             s.face(arc(r,a,d),arc(r,b,d),arc(r+jamb,b,d),arc(r+jamb,a,d),bronze,.93+.15*Math.sin(a));
             s.face(arc(r+.004,a,d*1.02),arc(r+.004,b,d*1.02),
-                arc(r+.008,b,d*1.02),arc(r+.008,a,d*1.02),"#e9b765");
+                arc(r+.008,b,d*1.02),arc(r+.008,a,d*1.02),"#b97842");
         }
         for (const radius of [r,r+jamb]) s.face(arc(radius,a,-.043),arc(radius,b,-.043),
             arc(radius,b,.043),arc(radius,a,.043),"#75421f");
@@ -55,20 +89,20 @@ function leaf() {
         }
         for(const x of [left,right]) s.face([x,.004,depth],[x,top(x),depth],[x,top(x),-depth],[x,.004,-depth],"#633920");
     }
-    plank(.001,.062,.021,"#aa652e");
+    plank(.001,.062,.021,"#8c4d30");
     for (let i=0;i<4;i++){
         const x=.063+i*.0565;
-        plank(x,x+.055,.014,["#d69b58","#cf904d","#e1ad65","#ca8a47"][i]);
+        plank(x,x+.055,.014,["#aa6b4c","#985839","#a36544","#99593c"][i]);
     }
     for(const y of [.238,.543]){
         s.box(.175,y,0,.225,.077,.04,bronze);
-        s.box(.175,y+.036,0,.225,.003,.042,"#d8974c");
+        s.box(.175,y+.036,0,.225,.003,.042,"#b5744b");
         for (const x of [.079,.266]) s.box(x,y,0,.009,.009,.045,"#63412b");
     }
     return s;
 }
 
-function Wing({side,gate}:{side:number; gate:Gate}) {
+function Wing({side,gate,map}:{side:number; gate:Gate;map:Texture}) {
     const nav=useContext(Navigation);
     const hinge=useRef<Group>(null!);
     useFrame(()=>{
@@ -77,11 +111,11 @@ function Wing({side,gate}:{side:number; gate:Gate}) {
     },-1);
     return <group position-x={side*r} ref={hinge}>
         <group position-x={-side*r} scale-x={side}>
-            <Model make={leaf}/>
+            <Timber make={leaf} map={map} offset={side*.23}/>
             {sides.map(face=><group key={face} position={[.035,.436,face*.026]}>
                 <mesh rotation-x={Math.PI/2}><cylinderGeometry args={[.025,.025,.012,12]} /><meshBasicMaterial color={iron}/></mesh>
                 <mesh position={[0,-.021,.016*face]}>
-                    <torusGeometry args={[.023,.005,6,16]}/><meshBasicMaterial color="#30282a"/>
+                    <torusGeometry args={[.023,.005,6,16]}/><meshStandardMaterial color="#6b5851" roughness={.42} metalness={.45} emissive="#211918"/>
                 </mesh>
                 <mesh position-z={.01*face}><sphereGeometry args={[.011,10,8]}/><meshBasicMaterial color="#685545"/></mesh>
             </group>)}
@@ -89,13 +123,21 @@ function Wing({side,gate}:{side:number; gate:Gate}) {
     </group>;
 }
 
-const colors=["#64caff","#ff6338","#ffc351"];
+const colors=["#4b9ccc","#cc5132","#dfa037"];
+function pedestal() {
+    const s=new Scenery();
+    s.box(0,.244,0,.056,.506,.058,"#533224");
+    for (const y of [.075,.421]) s.box(0,y,0,.066,.016,.068,"#9e6337");
+    s.box(0,.027,0,.085,.08,.09,"#312428");
+    s.box(0,.005,0,.132,.046,.135,"#433433");
+    return s;
+}
 function Dial({world}:{world:number}) {
-    return <group position={[r+.115,.56,0]}>
-        <mesh position-y={-.28}><boxGeometry args={[.045,.59,.05]}/><meshBasicMaterial color="#754423"/></mesh>
+    return <group position={[dialX,.54,dialZ]}>
+        <group position-y={-.54}><Model make={pedestal}/></group>
         <mesh rotation-x={Math.PI/2}><cylinderGeometry args={[.109,.109,.066,32]}/><meshBasicMaterial color={iron}/></mesh>
         {sides.map(side=><group key={side} rotation-y={side<0?Math.PI:0} position-z={side*.034}>
-            <mesh><ringGeometry args={[.094,.106,36]}/><meshBasicMaterial color="#e9ad59"/></mesh>
+            <mesh><ringGeometry args={[.094,.106,36]}/><meshBasicMaterial color="#a16a3b"/></mesh>
             {colors.map((color,i)=><mesh key={color} rotation-z={Math.PI/6-i*2*Math.PI/3+.04}>
                 <ringGeometry args={[.026,.088,14,1,0,2*Math.PI/3-.08]}/>
                 <meshBasicMaterial color={world && world!==i+1?"#695049":color} toneMapped={false}/>
@@ -118,6 +160,9 @@ function Needle({index}:{index:number}) {
 
 export function Arch({gate}:{gate:Gate}) {
     const nav=useContext(Navigation);
+    const map=useMemo(grain,[]);
+    const halo=useMemo(glow,[]);
+    useEffect(()=>()=>{map.dispose();halo.dispose();},[map,halo]);
     const shut=useRef<RapierCollider>(null);
     const wings=useRef<(RapierCollider|null)[]>([]);
     useBeforePhysicsStep(()=>{
@@ -126,17 +171,28 @@ export function Arch({gate}:{gate:Gate}) {
         for(const wing of wings.current) if(wing?.isEnabled()===!open) wing.setEnabled(open);
     });
     return <RigidBody type="fixed" colliders={false} position={[gate.x,gate.y,gate.z]} rotation={[0,gate.yaw,0]}>
-        <Model make={frame}/>
+        <Timber make={frame} map={map}/>
         <Dial world={gate.world}/>
         {sides.map((side,i)=><group key={side}>
-            <Wing gate={gate} side={side}/>
+            <Wing gate={gate} side={side} map={map}/>
             <CuboidCollider args={[jamb/2,spring/2,.041]} position={[side*(r+jamb/2),spring/2,0]}/>
             <CuboidCollider ref={el=>{wings.current[i]=el;}} args={[r/2,.41,.022]}
                 position={[side*r*(1-Math.cos(swing)/2),.41,r*Math.sin(swing)/2]} rotation={[0,side*swing,0]}/>
         </group>)}
-        <CuboidCollider args={[.072,.33,.035]} position={[r+.11,.33,0]}/>
+        <CuboidCollider args={[.065,.235,.055]} position={[dialX,.235,dialZ]}/>
+        <CuboidCollider args={[.109,.1,.04]} position={[dialX,.54,dialZ]}/>
         <CuboidCollider args={[r,.027,.042]} position={[0,h,0]}/>
         <CuboidCollider ref={shut} args={[r,h/2,.021]} position={[0,h/2,0]}/>
-        {gate.world===0 && <pointLight position={[0,h+.03,.28]} color="#ffc375" distance={2} intensity={1.2}/>}
+        <group position-y={h+.077}>
+            <mesh><boxGeometry args={[.154,.052,.082]}/><meshBasicMaterial color={iron}/></mesh>
+            <mesh position-y={.031}><boxGeometry args={[.185,.014,.105]}/><meshBasicMaterial color="#563725"/></mesh>
+            <mesh><boxGeometry args={[.131,.032,.085]}/><meshBasicMaterial color="#ffefbf" toneMapped={false}/></mesh>
+            <mesh position-y={-.03}><boxGeometry args={[.064,.019,.063]}/><meshBasicMaterial color={iron}/></mesh>
+            {sides.map(side=><sprite key={side} position-z={side*.045} scale={[.45,.33,1]}>
+                <spriteMaterial map={halo} transparent opacity={gate.world===0 ? .72 : .4}
+                    blending={AdditiveBlending} depthWrite={false} toneMapped={false}/>
+            </sprite>)}
+            <pointLight position-z={.24} color="#ffbb7b" distance={1.65} intensity={.44}/>
+        </group>
     </RigidBody>;
 }

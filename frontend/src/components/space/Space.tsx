@@ -9,6 +9,9 @@ import { getBackgroundColor } from "@/utils/environments";
 import { initialWeather } from "@/data/initial-weather";
 import { localWeather, skies, timeOfDay, Weather } from "@/utils/weather";
 
+// Keep the sky picker available for later experiments.
+const showSkyPicker = false;
+
 type Props = {
     setIsLocked: React.Dispatch<React.SetStateAction<boolean>>;
     isLocked: boolean;
@@ -33,7 +36,7 @@ function Space({ setIsLocked, isLocked, watching, setWatching }: Props) {
 
     useEffect(() => {
         const config = new AbortController();
-        fetch("/get-weather", { signal: config.signal, cache: "no-store" })
+        if (showSkyPicker) fetch("/get-weather", { signal: config.signal, cache: "no-store" })
             .then(res => res.ok ? res.json() : null)
             .then(data => setEnabled(data?.enabled === true))
             .catch(() => { /* Offline presets remain available. */ });
@@ -69,7 +72,7 @@ function Space({ setIsLocked, isLocked, watching, setWatching }: Props) {
                 {prompt}
                 <Cinema onPersonalChange={setPersonal} near={near} walking={isLocked} watching={watching} display={display} surface={surface}
                     setWatching={setWatching} setIsLocked={setIsLocked} />
-                {!watching && !isLocked && <aside className="weather-choice">
+                {showSkyPicker && !watching && !isLocked && <aside className="weather-choice">
                     <label>空の設定
                         <select className="form-select form-select-sm d-inline-block w-auto ms-2"
                             disabled={status === "取得中…"}

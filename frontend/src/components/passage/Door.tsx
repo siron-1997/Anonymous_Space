@@ -34,12 +34,12 @@ const daylight = () => frame(true);
 const lakeside = () => frame(false);
 
 // Paint the vertical grain and bevels once. Both faces use the same texture.
-function wood() {
+export function grainCanvas(base:string) {
     const canvas=document.createElement("canvas");
     canvas.width=256;
     canvas.height=512;
     const ctx=canvas.getContext("2d")!;
-    ctx.fillStyle="#874c31";
+    ctx.fillStyle=base;
     ctx.fillRect(0,0,256,512);
     let seed=75;
     const random=()=> (seed=seed*16807%2147483647)/2147483647;
@@ -54,6 +54,12 @@ function wood() {
         }
         ctx.stroke();
     }
+    return canvas;
+}
+
+function wood() {
+    const canvas=grainCanvas("#874c31");
+    const ctx=canvas.getContext("2d")!;
     for(const top of [32,280]) {
         for(let j=0;j<12;j++){
             const x=32+j,y=top+j,w=192-2*j,h=202-2*j;
@@ -80,7 +86,7 @@ function wood() {
     return map;
 }
 
-function glow() {
+export function glow() {
     const canvas=document.createElement("canvas");
     canvas.width=canvas.height=64;
     const ctx=canvas.getContext("2d")!;

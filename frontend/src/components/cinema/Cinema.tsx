@@ -126,9 +126,9 @@ export default function Cinema({ onPersonalChange, walking, near, watching, disp
                     : <PlayerView key={cinema.video} state={cinema} sync={sync} notify={setNotice} />)}
             </div>
         </div>}
-        {!watching && (!walking || canOpen) && (
+        {!watching && near && (
             <button type="button" className={walking ? "lake-open nearby" : "lake-open"} onClick={open}>
-                {canOpen && <kbd>E</kbd>} {file || viewing ? "シアター操作" : cinema ? "上映中のシアターへ" : "シアターを開く"}
+                <kbd>E</kbd> {file || viewing ? "シアター操作" : cinema ? "上映中のシアターへ" : "シアターを開く"}
             </button>
         )}
         {watching && <section className="lake-view" role="dialog" aria-label="湖畔シアター"

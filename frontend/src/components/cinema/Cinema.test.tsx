@@ -46,6 +46,17 @@ test("first submission retains consent until the room acknowledges the load", ()
     expect(screen.queryByText("official player")).toBeNull();
 });
 
+test.each([false,true])("only shows the button by the console when walking=%s",walking=>{
+    const view = (near:boolean) => <Cinema near={near} walking={walking} watching={false}
+        setWatching={jest.fn()} setIsLocked={jest.fn()} display={createRef()} surface={createRef()} />;
+    const {rerender} = render(view(false));
+    expect(screen.queryByText(/シアターを開く/)).toBeNull();
+    rerender(view(true));
+    expect(screen.getByText(/シアターを開く/)).toBeVisible();
+    rerender(view(false));
+    expect(screen.queryByText(/シアターを開く/)).toBeNull();
+});
+
 test("the same player stays mounted while walking and local exit leaves the room untouched", () => {
     const send = jest.fn();
     const data = {my_id:"a", visitor_info:[], cinema:{...clock, received:0}};
@@ -64,6 +75,7 @@ test("the same player stays mounted while walking and local exit leaves the room
     const player = screen.getByText("official player");
     fireEvent.click(screen.getByText(/空間に戻る/));
     expect(screen.getByText("walking")).toBeVisible();
+    expect(screen.queryByText(/シアター操作/)).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByText("official player")).toBe(player);
     fireEvent.keyDown(window, {code:"KeyE"});

@@ -227,7 +227,7 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
             route.current = {gate, near:close};
             travel.update(route.current);
         }
-        const nearby = Math.hypot(p.x - terminal.x, p.z - terminal.z) <= 3;
+        const nearby = Math.hypot(p.x - terminal.x, p.z - terminal.z) <= (near.current ? 1.6 : 1.4);
         if (nearby !== near.current) {
             near.current = nearby;
             setNear(nearby);
