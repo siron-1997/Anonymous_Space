@@ -20,6 +20,14 @@ export const width = .40, height = .78;
 export const worldOf = (p:Position) => p.x<70 ? 0 : p.x<200 ? 1 : p.x<320 ? 2 : 3;
 export const exitOf = (gate:Gate) => pairs[gate.id][gate.world===pairs[gate.id][0].world ? 1 : 0];
 const byWorld = worldNames.map((_,world)=>gates.filter(g=>g.world===world));
+// The exit is coincident with the viewer's doorway. Keep every other
+// physical door in the destination, including closed ones and their lights.
+const beyond = new Map(gates.map(gate => {
+    const exit = exitOf(gate);
+    return [gate, byWorld[exit.world].filter(other => other !== exit)];
+}));
+export const doorsIn = (world:number) => byWorld[world];
+export const doorsBeyond = (gate:Gate) => beyond.get(gate)!;
 const d2 = (p:Position,g:Gate) => (p.x-g.x)**2+(p.z-g.z)**2;
 export const gateOf = (p:Position) => byWorld[worldOf(p)].reduce((a,b)=>d2(p,a)<=d2(p,b)?a:b);
 export const turnThrough = (gate: Gate) => exitOf(gate).yaw + Math.PI - gate.yaw;

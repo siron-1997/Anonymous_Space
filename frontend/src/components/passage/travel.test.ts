@@ -1,5 +1,5 @@
 import { PerspectiveCamera, Plane, Vector4 } from "three";
-import { advanceDoor, cityX, gateOf, gates, islandX, volcanoX, crossed, exitOf, frameGate, guideStep, height, makeScissor, previewSize, through, width, worldPoint } from "./travel";
+import { advanceDoor, doorsBeyond, doorsIn, pairs, cityX, gateOf, gates, islandX, volcanoX, crossed, exitOf, frameGate, guideStep, height, makeScissor, previewSize, through, width, worldPoint } from "./travel";
 import { caldera, island } from "./landscape";
 import { district } from "./district";
 
@@ -9,6 +9,15 @@ describe.each(gates)("portal at $x", gate=>{
         expect(gateOf(point(0,1))).toBe(gate);
         expect(gateOf(through(point(0,-1),gate))).toBe(exitOf(gate));
         expect(exitOf(exitOf(gate))).toBe(gate);
+    });
+    it("keeps all destination doors except the coincident exit in the preview",()=>{
+        const exit=exitOf(gate);
+        const preview=doorsBeyond(gate);
+        expect(preview).toEqual(doorsIn(exit.world).filter(other=>other!==exit));
+        // Each rendered opening must have a distinct buffer. The current
+        // hub-and-spoke layout ends after the second crossing.
+        expect(preview.length).toBeLessThanOrEqual(2);
+        for (const other of preview) expect(doorsBeyond(other)).toEqual([]);
     });
     it("detects the swept capsule crossing, excluding the door frame",()=>{
         expect(crossed(point(.22,.1),point(-.4,-.2),gate)).toBe(true);
@@ -51,6 +60,19 @@ describe.each(gates)("portal at $x", gate=>{
         eye.updateMatrixWorld();
         expect(visible(eye,gate,1920,1080,rect)).toBe(false);
     });
+});
+it.each([[1,2],[2,1]])("keeps the opposite door centred through side entrance %i", (from,to)=>{
+    const gate=pairs[from][1], opposite=pairs[to][0];
+    const eye=new PerspectiveCamera(45,16/9,.01,82);
+    eye.position.copy(worldPoint({x:0,y:height/2,z:.8},gate));
+    eye.lookAt(worldPoint({x:0,y:height/2,z:0},gate));
+    const preview=new PerspectiveCamera(), clip=new Plane();
+    frameGate(preview,eye,gate,clip);
+    expect(doorsBeyond(gate)).toContain(opposite);
+    const center=worldPoint({x:0,y:height/2,z:0},opposite);
+    expect(clip.distanceToPoint(center)).toBeGreaterThan(0);
+    expect(center.project(preview).x).toBeCloseTo(0);
+    expect(makeScissor()(preview,opposite,640,360,new Vector4())).toBe(true);
 });
 it("routes right to the volcano and left to the island when facing the tower",()=>{
     const destination=(side:number)=>exitOf(gateOf({x:cityX+side*5,y:.15,z:-1.82}));
