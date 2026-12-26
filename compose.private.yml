@@ -1,0 +1,15 @@
+services:
+  frontend:
+    volumes:
+      - type: bind
+        source: ./nginx/private.conf
+        target: /etc/nginx/private/access.conf
+        read_only: true
+        bind:
+          create_host_path: false
+    secrets:
+      - space_users
+
+secrets:
+  space_users:
+    file: ./.private/users.htpasswd

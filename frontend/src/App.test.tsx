@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import App from "./App";
 import { applyUpdate, poseChanged, socketUrl, Visitor } from "@/types/websocket";
-import { timeOfDay, localWeather } from "@/utils/weather";
+import { timeOfDay, localWeather, skies } from "@/utils/weather";
 
 jest.mock("@/components/space", () => ({ Space: () => <div>3D</div> }));
 jest.mock("@/components/etc", () => ({ Loading: () => null }));
@@ -73,6 +73,26 @@ test("daylight boundaries including 45 minutes across an hour", () => {
   expect(timeOfDay(at(7,25),sun)).toBe("lunch");
   expect(timeOfDay(at(19,34),sun)).toBe("evening");
   expect(timeOfDay(at(19,35),sun)).toBe("night");
+});
+
+test("offline skies use local daylight and disabled weather never requests a location", async () => {
+  const original = globalThis.fetch;
+  const request = jest.fn().mockResolvedValue({ok:true,json:async()=>({enabled:false,csrf:"token"})});
+  const locate = jest.fn();
+  globalThis.fetch = request;
+  Object.defineProperty(navigator, "geolocation", {configurable:true, value:{getCurrentPosition:locate}});
+  try {
+    expect(skies["曇り"].clouds.all).toBeGreaterThan(skies["晴れ"].clouds.all);
+    for (const sky of Object.values(skies)) {
+      expect(timeOfDay(new Date(2025, 3, 1, 12), sky.sys)).toBe("lunch");
+    }
+    await expect(localWeather(new AbortController().signal)).rejects.toThrow();
+    expect(locate).not.toHaveBeenCalled();
+    expect(request).toHaveBeenCalledTimes(1);
+  } finally {
+    globalThis.fetch = original;
+    Reflect.deleteProperty(navigator, "geolocation");
+  }
 });
 
 test("weather requires opt-in and rounds before transmission, rejects incomplete results", async () => {

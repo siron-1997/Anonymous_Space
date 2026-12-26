@@ -1,10 +1,12 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { KeyboardControls } from '@react-three/drei';
+import { KeyboardControls, useGLTF } from '@react-three/drei';
 import './index.css';
 import App from './App';
 
 import { controlConfigs } from './data/control-configs';
+
+useGLTF.setDecoderPath('/draco/');
 
 const root = ReactDOM.createRoot(
   document.getElementById('root') as HTMLElement

@@ -2,6 +2,7 @@
 .env.*
 !.env.example
 .tools/
+.private/
 .venv/
 __pycache__/
 *.pyc

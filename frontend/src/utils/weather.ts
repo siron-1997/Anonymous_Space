@@ -5,6 +5,15 @@ export type Weather = Pick<typeof initialWeather, "sys" | "main" | "clouds"> & {
     weather: { description: string }[];
 };
 
+export const skies: Record<string, Weather> = {
+    "標準": initialWeather,
+    "晴れ": { ...initialWeather, weather: [{ description: "clear sky" }] },
+    "曇り": { ...initialWeather, weather: [{ description: "overcast clouds" }],
+        main: { humidity: 72 }, clouds: { all: 95 } },
+    "霧": { ...initialWeather, weather: [{ description: "mist" }],
+        main: { humidity: 98 }, clouds: { all: 80 } },
+};
+
 const minutes = (date: Date) => date.getHours() * 60 + date.getMinutes();
 
 export function timeOfDay(date: Date, sys: Weather["sys"]): TimePoint {

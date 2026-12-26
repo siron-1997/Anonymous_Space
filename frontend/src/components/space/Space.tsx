@@ -4,7 +4,7 @@ import { ReinhardToneMapping } from "three";
 import Experience from "./Experience";
 import { getBackgroundColor } from "@/utils/environments";
 import { initialWeather } from "@/data/initial-weather";
-import { localWeather, timeOfDay, Weather } from "@/utils/weather";
+import { localWeather, skies, timeOfDay, Weather } from "@/utils/weather";
 
 type Props = {
     setIsLocked: React.Dispatch<React.SetStateAction<boolean>>;
@@ -13,13 +13,20 @@ type Props = {
 
 function Space({ setIsLocked, isLocked }: Props) {
     const [weather, setWeather] = useState<Weather>(initialWeather);
+    const [enabled, setEnabled] = useState(false);
     const [status, setStatus] = useState("");
     const [now, setNow] = useState(() => new Date());
     const controller = useRef<AbortController | null>(null);
 
     useEffect(() => {
+        const config = new AbortController();
+        fetch("/get-weather", { signal: config.signal, cache: "no-store" })
+            .then(res => res.ok ? res.json() : null)
+            .then(data => setEnabled(data?.enabled === true))
+            .catch(() => { /* Offline presets remain available. */ });
         const tick = window.setInterval(() => setNow(new Date()), 30000);
         return () => {
+            config.abort();
             clearInterval(tick);
             controller.current?.abort();
         };
@@ -46,10 +53,21 @@ function Space({ setIsLocked, isLocked }: Props) {
     return (
         <>
             {!isLocked && <aside className="weather-choice">
-                <span>緯度・経度を小数1桁に丸め、当サイト経由で OpenWeather に送ります。</span>
-                <button onClick={useLocation} disabled={status === "取得中…"}
-                    className="btn btn-sm btn-outline-light mx-2">現在地の天気を使う</button>
-                <span aria-live="polite">{status}</span>
+                <label>空の設定
+                    <select className="form-select form-select-sm d-inline-block w-auto ms-2"
+                        disabled={status === "取得中…"}
+                        value={Object.keys(skies).find(name => skies[name] === weather) ?? ""}
+                        onChange={event => { setWeather(skies[event.target.value]); setStatus(""); }}>
+                        {Object.keys(skies).map(name => <option key={name}>{name}</option>)}
+                        {enabled && <option value="" disabled>現在地</option>}
+                    </select>
+                </label>
+                {enabled && <>
+                    <span>緯度・経度を小数1桁に丸め、当サイト経由で OpenWeather に送ります。</span>
+                    <button onClick={useLocation} disabled={status === "取得中…"}
+                        className="btn btn-sm btn-outline-light mx-2">現在地の天気を使う</button>
+                    <span aria-live="polite">{status}</span>
+                </>}
             </aside>}
             <div className="fixed-top vw-100 vh-100 z-n1">
                 <Canvas shadows dpr={[1, 2]} gl={{ antialias: true, toneMapping: ReinhardToneMapping }}
