@@ -5,10 +5,11 @@ import { RapierRigidBody, RigidBody, useRapier } from "@react-three/rapier";
 import { Quaternion, Vector3 } from "three";
 import { VisitorContext } from "@/App";
 import { Pose, poseChanged, SendJsonMessage, Visitor } from "@/types/websocket";
-import { screen, terminal } from "../../cinema/StageScreen";
+import { makeProjection, placePlayer, screen, terminal } from "../../cinema/projection";
 
 type View = {
     active: boolean;
+    surface: React.RefObject<HTMLDivElement | null>;
     display: React.RefObject<HTMLDivElement | null>;
     setNear: (value: boolean) => void;
 };
@@ -37,7 +38,8 @@ const Avatar = React.memo(function Avatar({ visitor }: { visitor: Visitor }) {
 });
 
 const up = new Vector3(0, 1, 0);
-const MyAvatar = React.memo(function MyAvatar({ send, active, display, setNear }: View & { send: SendJsonMessage }) {
+const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, setNear }: View & { send: SendJsonMessage }) {
+    const project = useMemo(makeProjection, []);
     const previousLook = useRef<Quaternion | null>(null);
     const near = useRef(false);
     const bodyRef = useRef<RapierRigidBody>(null);
@@ -68,11 +70,11 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, setNear }
             near.current = nearby;
             setNear(nearby);
         }
-        const target = display.current;
+        const target = display.current?.getBoundingClientRect();
         if (target && "fov" in camera) {
             // Match the physical 3D screen to the unobstructed, native iframe viewport.
             previousLook.current ??= camera.quaternion.clone();
-            const rect = target.getBoundingClientRect();
+            const rect = target;
             const scale = screen.width / Math.max(1, rect.width);
             const distance = size.height * scale / (2 * Math.tan(camera.fov * Math.PI / 360));
             camera.quaternion.identity();
@@ -82,6 +84,9 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, setNear }
             if (previousLook.current) camera.quaternion.copy(previousLook.current);
             previousLook.current = null;
             camera.position.set(p.x, p.y + 0.35, p.z - 0.15);
+        }
+        if (surface.current && "fov" in camera) {
+            placePlayer(surface.current, camera, size, target, active, project);
         }
         const { direction, impulse, rotation } = motion;
         camera.getWorldDirection(direction);

@@ -20,6 +20,7 @@ import { TimePoint } from "@/types/weather";
 
 type Props = {
     active: boolean;
+    surface: React.RefObject<HTMLDivElement | null>;
     display: React.RefObject<HTMLDivElement | null>;
     setNear: (value: boolean) => void;
     watching: boolean;
@@ -28,7 +29,7 @@ type Props = {
     setIsLocked: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
-const Experience: React.FC<Props> = ({ weatherData, timePoint, setIsLocked, active, display, setNear, watching }) => {
+const Experience: React.FC<Props> = ({ weatherData, timePoint, setIsLocked, active, display, surface, setNear, watching }) => {
 
     return (
         <>
@@ -51,15 +52,15 @@ const Experience: React.FC<Props> = ({ weatherData, timePoint, setIsLocked, acti
                 {/* セクション */}
                 {!watching && <Section />}
                 {/* アバター */}
-                <Avatars active={active} display={display} setNear={setNear} />
-                <StageScreen />
+                <Avatars active={active} display={display} surface={surface} setNear={setNear} />
+                <StageScreen timePoint={timePoint} />
                 {/* ステージ */}
                 <Stage description={weatherData.weather[0].description} timePoint={timePoint} />
                 {/* シャドウベイク */}
                 <BakeShadows />
             </Physics>
             {/* コントローラー */}
-            {!watching && <Controls setActive={setIsLocked} />}
+            {!watching && <Controls active={active} setActive={setIsLocked} />}
         </>
     );
 }

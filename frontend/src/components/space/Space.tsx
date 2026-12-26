@@ -15,6 +15,7 @@ type Props = {
 };
 
 function Space({ setIsLocked, isLocked, watching, setWatching }: Props) {
+    const surface = useRef<HTMLDivElement>(null);
     const display = useRef<HTMLDivElement>(null);
     const [near, setNear] = useState(false);
     const [weather, setWeather] = useState<Weather>(initialWeather);
@@ -57,7 +58,7 @@ function Space({ setIsLocked, isLocked, watching, setWatching }: Props) {
     const timePoint = timeOfDay(now, weather.sys);
     return (
         <>
-            <Cinema near={near} walking={isLocked} watching={watching} display={display}
+            <Cinema near={near} walking={isLocked} watching={watching} display={display} surface={surface}
                 setWatching={setWatching} setIsLocked={setIsLocked} />
             {!watching && !isLocked && <aside className="weather-choice">
                 <label>空の設定
@@ -80,7 +81,7 @@ function Space({ setIsLocked, isLocked, watching, setWatching }: Props) {
                 <Canvas shadows dpr={[1, 2]} gl={{ antialias: true, toneMapping: ReinhardToneMapping }}
                     camera={{ fov: 45, near: 0.01, far: 400 }}
                     style={{ background: getBackgroundColor(timePoint) }}>
-                    <Experience display={display} setNear={setNear} watching={watching} active={isLocked} weatherData={weather} timePoint={timePoint} setIsLocked={setIsLocked} />
+                    <Experience display={display} surface={surface} setNear={setNear} watching={watching} active={isLocked} weatherData={weather} timePoint={timePoint} setIsLocked={setIsLocked} />
                 </Canvas>
             </div>
         </>

@@ -3,10 +3,11 @@ import { VisitorContext } from "@/App";
 import { useTexture } from "@react-three/drei";
 import { CuboidCollider, RigidBody } from "@react-three/rapier";
 import { SRGBColorSpace } from "three";
+import type { TimePoint } from "@/types/weather";
+import { ScreenLight } from "./ScreenLight";
+import { screen, terminal } from "./projection";
 
-const scale = 0.4;
-export const screen = { width: 9.6 * scale, x: -1.12, y: 1.46, z: 3.9 };
-export const terminal = { x: 0.91, z: 7.7 };
+const scale = screen.width / 9.6;
 
 type Triple = [number, number, number];
 function Panel({ at, size, color }: { at: Triple; size: Triple; color: string }) {
@@ -16,12 +17,13 @@ function Panel({ at, size, color }: { at: Triple; size: Triple; color: string })
     </mesh>;
 }
 
-export function StageScreen() {
+export function StageScreen({ timePoint }: { timePoint: TimePoint }) {
     const showing = useContext(VisitorContext).lastMessageData.cinema;
     const [poster, consoleFace] = useTexture(["/cinema.svg", "/terminal.svg"]);
     poster.colorSpace = consoleFace.colorSpace = SRGBColorSpace;
     const light = showing ? "#ffb473" : "#68f1db";
     return <>
+        <ScreenLight timePoint={timePoint} playing={showing?.playing} />
         <group position={[screen.x, screen.y, screen.z]} scale={scale}>
             <Panel at={[0, 0, -0.16]} size={[10, 5.8, 0.28]} color="#111423" />
             <Panel at={[0, 0, -0.025]} size={[9.66, 5.46, 0.04]} color="#67738a" />

@@ -61,6 +61,21 @@
   min-width: 200px;
   margin: 14px 0 28px;
 }
+.lake-viewport {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 21;
+  overflow: hidden;
+}
+.lake-surface {
+  width: 960px;
+  height: 540px;
+  transform-origin: 0 0;
+  transform: translateX(-120%);
+  pointer-events: auto;
+  will-change: transform;
+}
 .lake-player, .lake-player iframe {
   width: 100%;
   height: 100%;
@@ -81,7 +96,7 @@
 .lake-topline b { font-size: 15px; }
 .lake-topline i { background: #b3bbce; width: 9px; height: 9px; display: inline-block; border-radius: 50%; margin-right: 9px; }
 .lake-topline i.live { background: #78f6db; box-shadow: 0 0 12px #78f6db; }
-.lake-topline button { margin-left: auto; }
+.lake-topline button:first-of-type { margin-left: auto; }
 .lake-topline code, .lake-controls span { font-size: 12px; color: #acb6cd; }
 .lake-time { font-variant-numeric: tabular-nums; color: #a5ffec; margin: 0 6px; }
 .lake-controls button { flex: auto; padding: 8px 10px; font-size: 13px; }

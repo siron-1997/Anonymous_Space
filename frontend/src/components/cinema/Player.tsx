@@ -58,14 +58,15 @@ export default function PlayerView({ state, sync, notify }: Props) {
     useLayoutEffect(() => {
         const element = container.current!;
         const observer = new IntersectionObserver(([entry]) => {
-            setVisible(entry.intersectionRatio > 0.5);
+            if (!entry.isIntersecting) setVisible(false);
+            else if (entry.intersectionRatio > 0.5) setVisible(true);
         }, { threshold: [0, 0.51] });
         observer.observe(element);
         let disposed = false;
         let instance: Player | undefined;
         notify("YouTube に接続中…");
         const timeout = window.setTimeout(() => {
-            notify("プレイヤーを読み込めません。接続を確認し、再入場してください。");
+            notify("読み込めません。「自分の視聴を終了」を押して再度視聴してください。");
         }, 20000);
         api().then(yt => {
             if (disposed) return;
@@ -115,13 +116,17 @@ export default function PlayerView({ state, sync, notify }: Props) {
 
     useEffect(() => {
         const player = current.current;
-        if (!player || !visible || !container.current?.querySelector("iframe")?.isConnected) return;
+        if (!player || !container.current?.querySelector("iframe")?.isConnected) return;
         try {
+            if (!visible) {
+                player.pauseVideo();
+                return;
+            }
             player.seekTo(positionOf(state), true);
             if (state.playing) player.playVideo();
             else player.pauseVideo();
         } catch {
-            notify("プレイヤーと接続できません。シアターを開き直してください。");
+            notify("接続できません。「自分の視聴を終了」を押して再度視聴してください。");
         }
     }, [ready, visible, state, sync, notify]);
 
