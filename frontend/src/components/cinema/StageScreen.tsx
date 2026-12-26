@@ -5,6 +5,7 @@ import { CuboidCollider, RigidBody } from "@react-three/rapier";
 import { SRGBColorSpace } from "three";
 import type { TimePoint } from "@/types/weather";
 import { isLocalVideo } from "@/types/cinema";
+import { PersonalPlayback } from "./effects";
 import { ScreenLight } from "./ScreenLight";
 import { screen, terminal } from "./projection";
 
@@ -19,13 +20,14 @@ function Panel({ at, size, color }: { at: Triple; size: Triple; color: string })
 }
 
 export function StageScreen({ timePoint }: { timePoint: TimePoint }) {
+    const personal = useContext(PersonalPlayback);
     const showing = useContext(VisitorContext).lastMessageData.cinema;
     const [poster, consoleFace] = useTexture(["/cinema.svg", "/terminal.svg"]);
     poster.colorSpace = consoleFace.colorSpace = SRGBColorSpace;
-    const light = showing ? "#ffb473" : "#68f1db";
+    const light = personal !== undefined || showing ? "#ffb473" : "#68f1db";
     return <>
-        <ScreenLight timePoint={timePoint} playing={showing?.playing} />
-        {(!showing || !isLocalVideo(showing.video)) &&
+        <ScreenLight timePoint={timePoint} playing={personal ?? showing?.playing} />
+        {personal === undefined && (!showing || !isLocalVideo(showing.video)) &&
             <group position={[screen.x, screen.y + 1.32, screen.z]}>
                 <Float speed={1.7} rotationIntensity={0} floatIntensity={0.12}>
                     <Html center distanceFactor={6.3} zIndexRange={[3, 1]} style={{pointerEvents:"none"}}>

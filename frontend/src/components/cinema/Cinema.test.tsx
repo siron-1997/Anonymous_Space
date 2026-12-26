@@ -119,3 +119,65 @@ test("watching requires opt-in, and only a video ID goes to the room", () => {
     fireEvent.click(screen.getByText("動画を変更"));
     expect(send).toHaveBeenLastCalledWith({type:"cinema",action:"load",video:"ZXCVBNMASDF",revision:clock.revision});
 });
+
+test("a pasted Windows path points to the private picker and never reaches the room", () => {
+    const send = jest.fn();
+    render(<VisitorContext.Provider value={{lastMessageData:{my_id:"a", visitor_info:[]}, sendJsonMessage:send}}>
+        <Cinema near walking={false} watching setIsLocked={jest.fn()} setWatching={jest.fn()}
+            display={createRef<HTMLDivElement>()} surface={createRef<HTMLDivElement>()} />
+    </VisitorContext.Provider>);
+    fireEvent.change(screen.getByLabelText(/YouTube URL/), {target:{value:"C:\\Videos\\My Clip.mp4"}});
+    fireEvent.click(screen.getByText("上映する"));
+    expect(screen.getByRole("status")).toHaveTextContent("PCの動画を選ぶ");
+    expect(send).not.toHaveBeenCalled();
+});
+
+test("a personal file survives room changes and walking, and its URLs are released on replacement and exit", () => {
+    const send = jest.fn();
+    const create = URL.createObjectURL, revoke = URL.revokeObjectURL;
+    URL.createObjectURL = jest.fn().mockReturnValueOnce("blob:first").mockReturnValueOnce("blob:second");
+    URL.revokeObjectURL = jest.fn();
+    jest.spyOn(HTMLCanvasElement.prototype,"getContext").mockReturnValue(null);
+    jest.spyOn(HTMLMediaElement.prototype,"pause").mockImplementation(() => {});
+    jest.spyOn(HTMLMediaElement.prototype,"load").mockImplementation(() => {});
+    const play = jest.spyOn(HTMLMediaElement.prototype,"play").mockResolvedValue(undefined);
+    const display = createRef<HTMLDivElement>(), surface = createRef<HTMLDivElement>();
+    const view = (watching: boolean, playing: boolean) => (
+        <VisitorContext.Provider value={{lastMessageData:{my_id:"a", visitor_info:[],
+            cinema:{...clock, received:0, playing}}, sendJsonMessage:send}}>
+            <Cinema near walking={!watching} watching={watching} setIsLocked={jest.fn()} setWatching={jest.fn()}
+                display={display} surface={surface} />
+        </VisitorContext.Provider>
+    );
+    try {
+        const {container, rerender} = render(view(true,true));
+        const clip = new File(["video"], "録画 2026.12.26.mp4", {type:"video/mp4"});
+        const picker = screen.getByLabelText("PCの動画ファイル");
+        fireEvent.change(picker, {target:{files:[new File(["bad"], "wrong.txt")]}});
+        expect(URL.createObjectURL).not.toHaveBeenCalled();
+        fireEvent.change(picker, {target:{files:[clip]}});
+        expect(URL.createObjectURL).toHaveBeenCalledWith(clip);
+        expect(screen.queryByText("全員の操作")).toBeNull();
+        const video = container.querySelector("video")!;
+        expect(video).toHaveAttribute("src", "blob:first");
+        fireEvent.loadedMetadata(video);
+        rerender(view(false,false));
+        rerender(view(true,true));
+        expect(container.querySelector("video")).toBe(video);
+        expect(play).toHaveBeenCalledTimes(1);
+        expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+        const next = new File(["clip"], "new.webm");
+        fireEvent.drop(screen.getByRole("dialog"), {dataTransfer:{files:[next]}});
+        expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:first");
+        expect(container.querySelector("video")).toHaveAttribute("src", "blob:second");
+        fireEvent.click(screen.getByText("再生を終了"));
+        expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:second");
+        expect(container.querySelector("video")).toBeNull();
+        expect(screen.getByText("視聴する")).toBeVisible();
+        expect(send).not.toHaveBeenCalled();
+    } finally {
+        jest.restoreAllMocks();
+        URL.createObjectURL = create;
+        URL.revokeObjectURL = revoke;
+    }
+});

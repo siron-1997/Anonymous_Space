@@ -18,19 +18,25 @@ export function sampleHalves(pixels: Uint8ClampedArray, colors: [Color, Color]) 
     }
 }
 
-type Props = { state: Screening; sync: number; notify: (text: string) => void };
+type Props = { notify: (text: string) => void } & (
+    | { state: Screening; sync: number; file?: never; onPersonalChange?: never }
+    | { file: File; onPersonalChange?: (playing?: boolean) => void; state?: never; sync?: never }
+);
 
-export default function LocalFilm({ state, sync, notify }: Props) {
+export default function LocalFilm({ state, sync, notify, file, onPersonalChange }: Props) {
     const host = useRef<HTMLDivElement>(null);
     const fx = useContext(Effects);
     const [film, setFilm] = useState<HTMLVideoElement>();
-    const path = state.video;
+    const path = state?.video;
     useEffect(() => {
-        if (!isLocalVideo(path)) return;
+        if (!file && (!path || !isLocalVideo(path))) return;
+        // A File stays in this tab. Never accept object URLs from the room.
+        const objectUrl = file ? URL.createObjectURL(file) : undefined;
+        if (file) onPersonalChange?.(false);
         const video = document.createElement("video");
         video.controls = true;
         video.playsInline = true;
-        video.src = path;
+        video.src = objectUrl ?? path!;
         host.current!.append(video);
         const canvas = document.createElement("canvas");
         canvas.width = 16;
@@ -55,25 +61,36 @@ export default function LocalFilm({ state, sync, notify }: Props) {
             }
         }, 100);
         video.onloadedmetadata = () => setFilm(video);
-        video.onerror = () => notify("動画が見つからないか、ブラウザが対応していない形式です。");
-        video.onended = () => notify("動画が終了しました。再び見るには「先頭」を押してください。");
-        video.onplay = () => { if (fx.audio?.state === "suspended") void fx.audio.resume(); };
+        video.onerror = () => notify(file
+            ? "この動画を開けません。H.264／AAC の MP4 または WebM をお試しください。"
+            : "動画が見つからないか、ブラウザが対応していない形式です。");
+        video.onended = () => notify(file ? "再生が終了しました。" : "動画が終了しました。再び見るには「先頭」を押してください。");
+        video.onplay = () => {
+            if (fx.audio?.state === "suspended") void fx.audio.resume();
+            if (disconnect && context) notify("");
+            onPersonalChange?.(true);
+        };
+        video.onpause = () => onPersonalChange?.(false);
         return () => {
             clearInterval(timer);
             fx.colors = undefined;
-            video.onloadedmetadata = video.onerror = video.onended = video.onplay = null;
+            video.onloadedmetadata = video.onerror = video.onended = video.onplay = video.onpause = null;
             video.pause();
             disconnect?.();
             video.removeAttribute("src");
             video.load();
             video.remove();
+            if (objectUrl) {
+                URL.revokeObjectURL(objectUrl);
+                onPersonalChange?.(undefined);
+            }
         };
-    }, [path, fx, notify]);
+    }, [path, fx, notify, file, onPersonalChange]);
 
     useEffect(() => {
         if (!film?.isConnected) return;
-        film.currentTime = Math.min(positionOf(state), film.duration);
-        if (state.playing) {
+        if (state) film.currentTime = Math.min(positionOf(state), film.duration);
+        if (!state || state.playing) {
             film.play().catch(error => {
                 if (film.isConnected && error.name !== "AbortError") notify("映像内の再生ボタンを押してください。");
             });

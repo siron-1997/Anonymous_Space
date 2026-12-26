@@ -65,12 +65,13 @@
 .lake-view header span { margin-right: auto; color: #d0d6e8; }
 .lake-screen {
   flex: none;
-  width: min(90vw, 1100px, max(356px, calc((100dvh - 410px) * 16 / 9)));
+  width: min(90vw, 1100px, max(356px, calc((100dvh - var(--desk-space, 465px)) * 16 / 9)));
   aspect-ratio: 16/9;
   min-height: 200px;
   min-width: 200px;
   margin: 14px 0 28px;
 }
+.lake-screen.expanded { --desk-space: 380px; }
 .lake-viewport {
   position: fixed;
   inset: 0;
@@ -138,6 +139,31 @@
 .lake-view :focus-visible, .lake-open:focus-visible { outline: 2px solid #92ecdd; outline-offset: 2px; }
 .lake-view button.lake-primary { background: #8bf4de; color: #122237; border-color: transparent; padding: 12px 18px; }
 .lake-view button.lake-primary:hover { background: #bbfff0; }
+.lake-file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  font-size: 12px;
+  color: #c4cce0;
+}
+.lake-file button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  color: #a2ffeb;
+  border-color: #8bf4de55;
+  background: #8bf4de0c;
+}
+.lake-filename {
+  flex: 1;
+  min-width: 36px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
 .lake-note { margin-top: 10px; font-size: 12px; color: #c4cce0; text-align: left; }
 @media (max-width: 620px) {
   .lake-open:not(.nearby) { left: 10px; top: 86px; bottom: auto; padding: 9px; }

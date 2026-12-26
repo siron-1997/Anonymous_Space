@@ -36,6 +36,8 @@ export class CinemaEffects {
     }
 }
 
+// Undefined shows the shared room. A private file may be playing or paused.
+export const PersonalPlayback = createContext<boolean | undefined>(undefined);
 export const Effects = createContext(new CinemaEffects());
 
 // Optional, locally synthesized wind and water noise. No microphone or remote assets.
