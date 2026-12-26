@@ -1,7 +1,7 @@
 import React, { useMemo, useEffect, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { ReinhardToneMapping } from "three";
-import { CinemaEffects, Effects, PersonalPlayback } from "../cinema/effects";
+import { CinemaEffects, Effects, FilmContext, PersonalPlayback } from "../cinema/effects";
 import Cinema from "../cinema/Cinema";
 import Experience from "./Experience";
 import { getBackgroundColor } from "@/utils/environments";
@@ -16,6 +16,7 @@ type Props = {
 };
 
 function Space({ setIsLocked, isLocked, watching, setWatching }: Props) {
+    const film = useState<HTMLVideoElement | null>(null);
     const [personal, setPersonal] = useState<boolean>();
     const fx = useMemo(() => new CinemaEffects(), []);
     useEffect(() => () => { void fx.audio?.close(); }, [fx]);
@@ -62,34 +63,36 @@ function Space({ setIsLocked, isLocked, watching, setWatching }: Props) {
     const timePoint = timeOfDay(now, weather.sys);
     return (
         <Effects.Provider value={fx}>
-            <Cinema onPersonalChange={setPersonal} near={near} walking={isLocked} watching={watching} display={display} surface={surface}
-                setWatching={setWatching} setIsLocked={setIsLocked} />
-            {!watching && !isLocked && <aside className="weather-choice">
-                <label>空の設定
-                    <select className="form-select form-select-sm d-inline-block w-auto ms-2"
-                        disabled={status === "取得中…"}
-                        value={Object.keys(skies).find(name => skies[name] === weather) ?? ""}
-                        onChange={event => { setWeather(skies[event.target.value]); setStatus(""); }}>
-                        {Object.keys(skies).map(name => <option key={name}>{name}</option>)}
-                        {enabled && <option value="" disabled>現在地</option>}
-                    </select>
-                </label>
-                {enabled && <>
-                    <span>緯度・経度を小数1桁に丸め、当サイト経由で OpenWeather に送ります。</span>
-                    <button onClick={useLocation} disabled={status === "取得中…"}
-                        className="btn btn-sm btn-outline-light mx-2">現在地の天気を使う</button>
-                    <span aria-live="polite">{status}</span>
-                </>}
-            </aside>}
-            <div className="fixed-top vw-100 vh-100 z-n1">
-                <Canvas shadows dpr={[1, 2]} gl={{ antialias: true, toneMapping: ReinhardToneMapping }}
-                    camera={{ fov: 45, near: 0.01, far: 400 }}
-                    style={{ background: getBackgroundColor(timePoint) }}>
-                    <PersonalPlayback.Provider value={personal}>
-                        <Experience display={display} surface={surface} setNear={setNear} watching={watching} active={isLocked} weatherData={weather} timePoint={timePoint} setIsLocked={setIsLocked} />
-                    </PersonalPlayback.Provider>
-                </Canvas>
-            </div>
+            <FilmContext.Provider value={film}>
+                <Cinema onPersonalChange={setPersonal} near={near} walking={isLocked} watching={watching} display={display} surface={surface}
+                    setWatching={setWatching} setIsLocked={setIsLocked} />
+                {!watching && !isLocked && <aside className="weather-choice">
+                    <label>空の設定
+                        <select className="form-select form-select-sm d-inline-block w-auto ms-2"
+                            disabled={status === "取得中…"}
+                            value={Object.keys(skies).find(name => skies[name] === weather) ?? ""}
+                            onChange={event => { setWeather(skies[event.target.value]); setStatus(""); }}>
+                            {Object.keys(skies).map(name => <option key={name}>{name}</option>)}
+                            {enabled && <option value="" disabled>現在地</option>}
+                        </select>
+                    </label>
+                    {enabled && <>
+                        <span>緯度・経度を小数1桁に丸め、当サイト経由で OpenWeather に送ります。</span>
+                        <button onClick={useLocation} disabled={status === "取得中…"}
+                            className="btn btn-sm btn-outline-light mx-2">現在地の天気を使う</button>
+                        <span aria-live="polite">{status}</span>
+                    </>}
+                </aside>}
+                <div className="fixed-top vw-100 vh-100 z-n1">
+                    <Canvas shadows dpr={[1, 2]} gl={{ antialias: true, toneMapping: ReinhardToneMapping }}
+                        camera={{ fov: 45, near: 0.01, far: 400 }}
+                        style={{ background: getBackgroundColor(timePoint) }}>
+                        <PersonalPlayback.Provider value={personal}>
+                            <Experience display={display} surface={surface} setNear={setNear} watching={watching} active={isLocked} weatherData={weather} timePoint={timePoint} setIsLocked={setIsLocked} />
+                        </PersonalPlayback.Provider>
+                    </Canvas>
+                </div>
+            </FilmContext.Provider>
         </Effects.Provider>
     );
 }

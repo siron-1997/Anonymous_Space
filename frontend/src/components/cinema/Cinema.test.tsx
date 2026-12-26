@@ -6,6 +6,7 @@ import { VisitorContext } from "@/App";
 import { positionOf, videoId } from "@/types/cinema";
 import { applyUpdate } from "@/types/websocket";
 import Cinema from "./Cinema";
+import { FilmContext } from "./effects";
 
 jest.mock("@/components/space", () => ({ Space: () => null }));
 jest.mock("@/components/etc", () => ({ Loading: () => null }));
@@ -142,11 +143,14 @@ test("a personal file survives room changes and walking, and its URLs are releas
     jest.spyOn(HTMLMediaElement.prototype,"load").mockImplementation(() => {});
     const play = jest.spyOn(HTMLMediaElement.prototype,"play").mockResolvedValue(undefined);
     const display = createRef<HTMLDivElement>(), surface = createRef<HTMLDivElement>();
+    const output = jest.fn();
     const view = (watching: boolean, playing: boolean) => (
         <VisitorContext.Provider value={{lastMessageData:{my_id:"a", visitor_info:[],
             cinema:{...clock, received:0, playing}}, sendJsonMessage:send}}>
-            <Cinema near walking={!watching} watching={watching} setIsLocked={jest.fn()} setWatching={jest.fn()}
-                display={display} surface={surface} />
+            <FilmContext.Provider value={[null, output]}>
+                <Cinema near walking={!watching} watching={watching} setIsLocked={jest.fn()} setWatching={jest.fn()}
+                    display={display} surface={surface} />
+            </FilmContext.Provider>
         </VisitorContext.Provider>
     );
     try {
@@ -161,7 +165,10 @@ test("a personal file survives room changes and walking, and its URLs are releas
         const video = container.querySelector("video")!;
         expect(video).toHaveAttribute("src", "blob:first");
         fireEvent.loadedMetadata(video);
+        fireEvent.loadedData(video);
         rerender(view(false,false));
+        expect(output).toHaveBeenLastCalledWith(video);
+        expect(video.closest(".lake-viewport")).toHaveAttribute("inert");
         rerender(view(true,true));
         expect(container.querySelector("video")).toBe(video);
         expect(play).toHaveBeenCalledTimes(1);
@@ -169,6 +176,7 @@ test("a personal file survives room changes and walking, and its URLs are releas
         const next = new File(["clip"], "new.webm");
         fireEvent.drop(screen.getByRole("dialog"), {dataTransfer:{files:[next]}});
         expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:first");
+        expect(output).toHaveBeenLastCalledWith(null);
         expect(container.querySelector("video")).toHaveAttribute("src", "blob:second");
         fireEvent.click(screen.getByText("再生を終了"));
         expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:second");

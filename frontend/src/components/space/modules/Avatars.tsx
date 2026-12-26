@@ -4,10 +4,10 @@ import { Clone, Html, useGLTF, useKeyboardControls } from "@react-three/drei";
 import { CapsuleCollider, RapierRigidBody, RigidBody, useBeforePhysicsStep, useRapier } from "@react-three/rapier";
 import { Group, Quaternion, Vector3 } from "three";
 import { VisitorContext } from "@/App";
-import { Pose, poseChanged, SendJsonMessage, Visitor } from "@/types/websocket";
+import { Position, Pose, poseChanged, SendJsonMessage, Visitor } from "@/types/websocket";
 import { Effects } from "../../cinema/effects";
 import { walkingVelocity } from "./walking";
-import { frameScreen, makeProjection, placePlayer, screen, terminal } from "../../cinema/projection";
+import { frameScreen, makeProjection, placePlayer, screen, sightVolume, terminal } from "../../cinema/projection";
 
 type View = {
     active: boolean;
@@ -25,6 +25,12 @@ export default function Avatars(view: View) {
     )}</>;
 }
 
+// Keep the embedded player's line-of-sight check consistent with near-camera hiding.
+function visibleAvatar(eye: Position, p: Position) {
+    const dx = eye.x - p.x, dz = eye.z - p.z;
+    return dx*dx + dz*dz > 0.32**2 || Math.abs(eye.y - p.y - 0.13) > 0.38;
+}
+
 const Avatar = React.memo(function Avatar({ visitor }: { visitor: Visitor }) {
     const { scene } = useGLTF("/models/gltf/ghost_other.glb");
     const { position: p, quaternion: q } = visitor;
@@ -32,8 +38,7 @@ const Avatar = React.memo(function Avatar({ visitor }: { visitor: Visitor }) {
     const label = useRef<HTMLDivElement>(null);
     useFrame(({ camera }) => {
         // Several visitors can spawn at the same point. Don't put the camera inside a ghost.
-        const dx = camera.position.x - p.x, dz = camera.position.z - p.z;
-        const visible = dx*dx + dz*dz > 0.32**2 || Math.abs(camera.position.y - p.y - 0.13) > 0.38;
+        const visible = visibleAvatar(camera.position, p);
         if (avatar.current && avatar.current.visible !== visible) {
             avatar.current.visible = visible;
             if (label.current) label.current.style.visibility = visible ? "visible" : "hidden";
@@ -52,8 +57,11 @@ const Avatar = React.memo(function Avatar({ visitor }: { visitor: Visitor }) {
 
 const start: [number, number, number] = [-1.9, 0.3, 7.75];
 const up = new Vector3(0, 1, 0);
+const origin = new Vector3();
+const identity = new Quaternion();
 const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, setNear }: View & { send: SendJsonMessage }) {
     const fx = useContext(Effects);
+    const { lastMessageData: room } = useContext(VisitorContext);
     const nextAudio = useRef(0);
     const project = useMemo(makeProjection, []);
     const previousLook = useRef<Quaternion | null>(null);
@@ -66,6 +74,7 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
     }, [camera]);
     const [subscribe, keys] = useKeyboardControls();
     const { rapier, world } = useRapier();
+    const ghost = useMemo(() => new rapier.Capsule(0.13, 0.14), [rapier]);
     const sent = useRef<Pose | null>(null);
     const next = useRef(0);
     const motion = useMemo(() => ({
@@ -120,7 +129,16 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
             camera.position.set(p.x, p.y + 0.35, p.z);
         }
         if (surface.current && "fov" in camera) {
-            placePlayer(surface.current, camera, size, target, active, project);
+            placePlayer(surface.current, camera, size, target, active, project, () => {
+                // An embedded player cannot be split around foreground geometry.
+                const volume = new rapier.ConvexPolyhedron(sightVolume(camera.position));
+                if (world.intersectionWithShape(origin, identity, volume,
+                    undefined, undefined, undefined, body)) return true;
+                // Other visitors are rendered without physics bodies.
+                return room.visitor_info.some(({id, position: p}) =>
+                    id !== room.my_id && visibleAvatar(camera.position, p) &&
+                    volume.intersectsShape(origin, identity, ghost, {x:p.x, y:p.y+0.13, z:p.z}, identity));
+            });
         }
         const { direction, rotation } = motion;
         camera.getWorldDirection(direction);

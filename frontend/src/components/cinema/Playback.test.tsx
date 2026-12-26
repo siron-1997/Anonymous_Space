@@ -4,7 +4,7 @@ import { videoId } from "@/types/cinema";
 import { acoustics, CinemaEffects, Effects } from "./effects";
 import { sampleHalves } from "./LocalFilm";
 import PlayerView from "./Player";
-import { frameScreen, makeProjection, placePlayer, screen, screenPoint, screenDepth } from "./projection";
+import { filmSize, frameScreen, makeProjection, placePlayer, screen, screenPoint, screenDepth } from "./projection";
 
 test("only same-origin media paths are shared and query data stays local", () => {
     const path = "/media/Watch_01-test.webm";
@@ -62,6 +62,24 @@ test("the rotated screen fits the theater viewport and attenuates sound behind i
     expect(fx.attenuation).toBeCloseTo(level * 0.48);
 });
 
+test("walking leaves local video depth testing to the scene, with native controls in the theater", () => {
+    const host = document.createElement("div");
+    host.dataset.source = "local";
+    const camera = new PerspectiveCamera(45, 1280/720, 0.01, 400);
+    camera.position.set(...screenPoint(0, 0, 6));
+    camera.rotation.y = screen.yaw;
+    const project = makeProjection();
+    const size = { width:1280, height:720 };
+    const rect = new DOMRect(320, 82, 640, 360);
+    placePlayer(host, camera, size, rect, false, project);
+    expect(host.style.transform).toContain("translate(320px,82px)");
+    placePlayer(host, camera, size, undefined, true, project);
+    expect(host.style.transform).toBe("translateX(-120%)");
+    expect(filmSize(2560,1440)).toEqual([9.6,5.4]);
+    expect(filmSize(1080,1920)[0]).toBeCloseTo(5.4*9/16);
+    expect(filmSize(2400,1000)[1]).toBeCloseTo(4);
+});
+
 test("turning away docks the same YouTube player and turning back never pauses or seeks", async () => {
     const originalObserver = window.IntersectionObserver;
     const originalYT = window.YT;
@@ -95,14 +113,16 @@ test("turning away docks the same YouTube player and turning back never pauses o
         const camera = new PerspectiveCamera(45, 1280/720, 0.01, 400);
         camera.position.set(...screenPoint(0, 0, 6));
         const project = makeProjection();
-        const turn = (yaw: number) => {
+        const turn = (yaw: number, blocked = false) => {
             camera.rotation.y = screen.yaw + yaw;
-            placePlayer(host, camera, {width:1280, height:720}, undefined, true, project);
+            placePlayer(host, camera, {width:1280, height:720}, undefined, true, project, () => blocked);
             return host.style.transform;
         };
         expect(turn(0)).toMatch(/^matrix3d/);
         act(() => intersection(1));
         expect(api.seekTo).toHaveBeenCalledWith(42, true);
+        expect(turn(0, true)).toMatch(/^translate\(12px/);
+        expect(turn(0)).toMatch(/^matrix3d/);
         expect(turn(Math.PI)).toMatch(/^translate\(12px/);
         act(() => { intersection(0); fx.attenuation = 0.5; jest.advanceTimersByTime(3000); });
         expect(api.setVolume).toHaveBeenLastCalledWith(40);

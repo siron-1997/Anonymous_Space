@@ -119,7 +119,7 @@ export default function Cinema({ onPersonalChange, walking, near, watching, disp
     }
 
     return <>
-        {(file || viewing) && <div className="lake-viewport">
+        {(file || viewing) && <div className="lake-viewport" inert={!!(file || local) && !watching}>
             <div className="lake-surface" data-source={file || local ? "local" : "youtube"} ref={surface}>
                 {file ? <LocalFilm key="personal" file={file} notify={setNotice} onPersonalChange={onPersonalChange} />
                     : viewing && (local ? <LocalFilm key={cinema.video} state={cinema} sync={sync} notify={setNotice} />

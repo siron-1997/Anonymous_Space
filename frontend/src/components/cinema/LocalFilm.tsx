@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { Color, SRGBColorSpace } from "three";
 import { isLocalVideo, positionOf, Screening } from "@/types/cinema";
-import { connectFilm, Effects } from "./effects";
+import { connectFilm, Effects, FilmContext } from "./effects";
 
 export function sampleHalves(pixels: Uint8ClampedArray, colors: [Color, Color]) {
     // 16 × 9 sRGB thumbnail. Preserve darkness as well as hue.
@@ -26,6 +26,7 @@ type Props = { notify: (text: string) => void } & (
 export default function LocalFilm({ state, sync, notify, file, onPersonalChange }: Props) {
     const host = useRef<HTMLDivElement>(null);
     const fx = useContext(Effects);
+    const [, setScreenVideo] = useContext(FilmContext);
     const [film, setFilm] = useState<HTMLVideoElement>();
     const path = state?.video;
     useEffect(() => {
@@ -61,6 +62,7 @@ export default function LocalFilm({ state, sync, notify, file, onPersonalChange 
             }
         }, 100);
         video.onloadedmetadata = () => setFilm(video);
+        video.onloadeddata = () => setScreenVideo(video);
         video.onerror = () => notify(file
             ? "この動画を開けません。H.264／AAC の MP4 または WebM をお試しください。"
             : "動画が見つからないか、ブラウザが対応していない形式です。");
@@ -74,7 +76,8 @@ export default function LocalFilm({ state, sync, notify, file, onPersonalChange 
         return () => {
             clearInterval(timer);
             fx.colors = undefined;
-            video.onloadedmetadata = video.onerror = video.onended = video.onplay = video.onpause = null;
+            setScreenVideo(null);
+            video.onloadeddata = video.onloadedmetadata = video.onerror = video.onended = video.onplay = video.onpause = null;
             video.pause();
             disconnect?.();
             video.removeAttribute("src");
@@ -85,7 +88,7 @@ export default function LocalFilm({ state, sync, notify, file, onPersonalChange 
                 onPersonalChange?.(undefined);
             }
         };
-    }, [path, fx, notify, file, onPersonalChange]);
+    }, [path, fx, notify, file, onPersonalChange, setScreenVideo]);
 
     useEffect(() => {
         if (!film?.isConnected) return;

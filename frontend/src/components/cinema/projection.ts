@@ -5,6 +5,12 @@ export const screen = { width: 3.84, x: 3.22, y: 1.46, z: 10.57, yaw: -2.28 };
 export const terminal = { x: 0.91, y: 0.105, z: 8.04, yaw: -1.72 };
 const sin = Math.sin(screen.yaw), cos = Math.cos(screen.yaw);
 
+// Match the native player's object-fit: contain, including portrait video.
+export function filmSize(width: number, height: number): [number, number] {
+    const aspect = width > 0 && height > 0 ? width/height : 16/9;
+    return [Math.min(9.6, 5.4*aspect), Math.min(5.4, 9.6/aspect)];
+}
+
 export function screenPoint(right: number, up: number, front: number): [number, number, number] {
     return [screen.x + right*cos + front*sin, screen.y + up, screen.z - right*sin + front*cos];
 }
@@ -19,6 +25,14 @@ export function frameScreen(camera: PerspectiveCamera, width: number, height: nu
     camera.rotation.set(0, screen.yaw, 0);
     camera.position.set(...screenPoint((width/2 - rect.left - rect.width/2) * scale,
         (rect.top + rect.height/2 - height/2) * scale, distance));
+}
+
+// The eye and all four corners span the entire picture, including thin edge obstructions.
+const corners = [-1, 1].flatMap(x => [-1, 1].flatMap(y =>
+    screenPoint(x * screen.width/2, y * screen.width * 9/32, 0)));
+
+export function sightVolume(eye: {x: number; y: number; z: number}) {
+    return new Float32Array([...corners, eye.x, eye.y, eye.z]);
 }
 
 // Leave the cross-origin player in one DOM node. CSS and WebGL use the same
@@ -70,15 +84,14 @@ export function fitsScreen(m: number[], width: number, height: number) {
 
 export function placePlayer(element: HTMLDivElement, camera: PerspectiveCamera,
     size: { width: number; height: number }, target: DOMRect | undefined,
-    walking: boolean, project: ReturnType<typeof makeProjection>) {
+    walking: boolean, project: ReturnType<typeof makeProjection>, obstructed?: () => boolean) {
     let transform = "translateX(-120%)";
     const youtube = element.dataset.source === "youtube";
     if (target) {
         transform = `translate(${target.left}px,${target.top}px) scale(${target.width/960},${target.height/540})`;
-    } else if (walking && screenDepth(camera.position.x, camera.position.z) > camera.near) {
+    } else if (youtube && walking && screenDepth(camera.position.x, camera.position.z) > camera.near) {
         const m = project(camera, size.width, size.height).elements;
-        if (youtube ? fitsScreen(m, size.width, size.height)
-            : m[15] + Math.max(0, 960*m[3]) + Math.max(0, 540*m[7]) > camera.near) {
+        if (fitsScreen(m, size.width, size.height) && !obstructed?.()) {
             transform = `matrix3d(${m.join(",")})`;
         }
     }

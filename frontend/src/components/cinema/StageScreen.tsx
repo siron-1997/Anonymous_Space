@@ -5,9 +5,9 @@ import { CuboidCollider, RigidBody } from "@react-three/rapier";
 import { SRGBColorSpace } from "three";
 import type { TimePoint } from "@/types/weather";
 import { isLocalVideo } from "@/types/cinema";
-import { PersonalPlayback } from "./effects";
+import { FilmContext, PersonalPlayback } from "./effects";
 import { ScreenLight } from "./ScreenLight";
-import { screen, screenPoint, terminal } from "./projection";
+import { filmSize, screen, screenPoint, terminal } from "./projection";
 
 const scale = screen.width / 9.6;
 
@@ -21,6 +21,9 @@ function Panel({ at, size, color }: { at: Triple; size: Triple; color: string })
 
 export function StageScreen({ timePoint, watching }: { timePoint: TimePoint; watching: boolean }) {
     const personal = useContext(PersonalPlayback);
+    const [film] = useContext(FilmContext);
+    const video = watching ? null : film;
+    const size = video && filmSize(video.videoWidth, video.videoHeight);
     const showing = useContext(VisitorContext).lastMessageData.cinema;
     const [poster, consoleFace] = useTexture(["/cinema.svg", "/terminal.svg"]);
     poster.colorSpace = consoleFace.colorSpace = SRGBColorSpace;
@@ -40,8 +43,16 @@ export function StageScreen({ timePoint, watching }: { timePoint: TimePoint; wat
             <Panel at={[0, 0, -0.025]} size={[9.66, 5.46, 0.04]} color="#67738a" />
             <mesh>
                 <planeGeometry args={[9.6, 5.4]} />
-                <meshBasicMaterial map={poster} toneMapped={false} />
+                <meshBasicMaterial map={video ? null : poster} color={video ? "black" : "white"} toneMapped={false} />
             </mesh>
+            {/* The depth buffer clips the picture against trees, the terminal and other avatars. */}
+            {video && size && <mesh position={[0, 0, 0.003]}>
+                <planeGeometry args={size} />
+                <meshBasicMaterial toneMapped={false} fog={false}>
+                    <videoTexture attach="map" args={[video]} colorSpace={SRGBColorSpace}
+                        onUpdate={texture => { texture.needsUpdate = true; }} />
+                </meshBasicMaterial>
+            </mesh>}
             {[-1, 1].map(side => <group key={side}>
                 <Panel at={[side*4.42, -3.32, -0.14]} size={[0.22, 2, 0.24]} color="#25243b" />
                 <Panel at={[side*4.91, 0, -0.01]} size={[0.035, 4.9, 0.05]} color={light} />
@@ -51,7 +62,9 @@ export function StageScreen({ timePoint, watching }: { timePoint: TimePoint; wat
         </group>
         <RigidBody type="fixed" colliders={false}>
             <CuboidCollider position={screenPoint(0, 0, -0.07)} rotation={[0, screen.yaw, 0]} args={[5 * scale, 2.9 * scale, 0.065]} />
-            <CuboidCollider position={[terminal.x, terminal.y + 0.25, terminal.z]} rotation={[0, terminal.yaw, 0]} args={[0.26, 0.26, 0.18]} />
+            <CuboidCollider position={[terminal.x, terminal.y + 0.16, terminal.z]} rotation={[0, terminal.yaw, 0]} args={[0.215, 0.16, 0.165]} />
+            <CuboidCollider position={[terminal.x, terminal.y + 0.56 * 0.78, terminal.z]}
+                rotation={[-0.25, terminal.yaw, 0, "YXZ"]} args={[0.281, 0.152, 0.052]} />
         </RigidBody>
         <group visible={!watching} position={[terminal.x, terminal.y, terminal.z]} rotation={[0, terminal.yaw, 0]} scale={0.78}>
             <Panel at={[0, 0.04, 0]} size={[0.55, 0.08, 0.42]} color="#141828" />

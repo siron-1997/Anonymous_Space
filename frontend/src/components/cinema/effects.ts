@@ -38,6 +38,10 @@ export class CinemaEffects {
 
 // Undefined shows the shared room. A private file may be playing or paused.
 export const PersonalPlayback = createContext<boolean | undefined>(undefined);
+// Keep a single media element for playback, screen lighting and the 3D texture.
+export const FilmContext = createContext<readonly [
+    HTMLVideoElement | null, (element: HTMLVideoElement | null) => void
+]>([null, () => {}]);
 export const Effects = createContext(new CinemaEffects());
 
 // Optional, locally synthesized wind and water noise. No microphone or remote assets.
