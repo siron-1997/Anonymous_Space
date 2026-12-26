@@ -13,7 +13,7 @@ const Header: React.FC<Props> = ({ isLocked }) => {
             <div className="container d-flex justify-content-between align-items-center h-6">
                 {/* ロゴ */}
                 <div className="d-flex justify-content-center align-items-center text-align-center h-100">
-                    <a href="" className="fs-1 text-light text-decoration-none lh-sm">Anonymouse Space</a>
+                    <a href="/" className="fs-1 text-light text-decoration-none lh-sm">Anonymous Space</a>
                 </div>
                 {/* メニュー */}
                 <div className="d-flex justify-content-center align-items-center h-100">

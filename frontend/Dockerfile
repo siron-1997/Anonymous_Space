@@ -1,28 +1,13 @@
-FROM node:18
-
-# コンテナ側の作業ディレクトリ
-WORKDIR /usr/src/app
-
-USER root
-
-RUN mkdir -p ./node_modules
-
-RUN chown -R node:node ./
-
-# 依存ライブラリ一覧をコピー
+FROM node:24-bookworm-slim AS dev
+WORKDIR /app
 COPY package*.json ./
-
-RUN npm install
-
-# Reactアプリをコピー
+RUN npm ci --ignore-scripts --no-fund --no-audit && chown -R node:node /app
 COPY --chown=node:node . .
+USER node
+CMD ["npm", "start", "--", "--host", "0.0.0.0"]
 
-RUN mkdir -p build
-
+FROM dev AS build
 RUN npm run build
 
-USER node
-
-EXPOSE 3000
-
-CMD ["npm", "run", "start"]
+FROM nginx:stable-alpine
+COPY --from=build /app/dist/ /usr/share/nginx/html/

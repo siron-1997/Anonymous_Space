@@ -1,230 +1,81 @@
-import React, { useRef, useEffect, useContext, useState } from "react";
-import { useThree, useFrame } from "@react-three/fiber";
-import { useGLTF, useAnimations, useKeyboardControls, Html } from "@react-three/drei";
-import { RigidBody, useRapier } from "@react-three/rapier";
-import * as THREE from "three";
+import React, { useContext, useEffect, useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import { Clone, Html, useGLTF, useKeyboardControls } from "@react-three/drei";
+import { RapierRigidBody, RigidBody, useRapier } from "@react-three/rapier";
+import { Quaternion, Vector3 } from "three";
 import { VisitorContext } from "@/App";
-import { avatarInitialState } from "@/data/avatar-initial-state";
-import { materials } from "@/data/avatar-materials";
+import { Pose, poseChanged, SendJsonMessage, Visitor } from "@/types/websocket";
 
-type Visitor = {
-    channel_name: string;
-    id: string;
-    position: { x: number, y: number, z: number };
-    rotation: { x: number, y: number, z: number };
-}
-type SendJsonMessage = any;
-type AvatarProps = {
-   visitor: Visitor
-};
-type MyAvatarProps = {
-    visitor: Visitor;
-    sendJsonMessage: SendJsonMessage;
-}
-
-const Avatars: React.FC = () => {
+export default function Avatars({ active }: { active: boolean }) {
     const { lastMessageData, sendJsonMessage } = useContext(VisitorContext);
-
-    return (
-        <>
-            {lastMessageData?.visitor_info?.map((visitor, i) => {
-                if (lastMessageData?.my_id !== visitor?.id) {
-                    return (
-                        <Avatar key={i} visitor={visitor} />    
-                    );
-                } else {
-                    return (
-                        <MyAvatar key={i} visitor={visitor} sendJsonMessage={sendJsonMessage} />
-                    );
-                }
-            })}
-        </>
-    );
+    return <>{lastMessageData.visitor_info.map(visitor =>
+        visitor.id === lastMessageData.my_id
+            ? <MyAvatar key={visitor.id} send={sendJsonMessage} active={active} />
+            : <Avatar key={visitor.id} visitor={visitor} />
+    )}</>;
 }
 
-const Avatar: React.FC<AvatarProps> = ({ visitor }) => {
-    const { scene } = useThree();
-    // modelの設定
-    const model = useGLTF("models/gltf/ghost_other.glb");
-    const children = [...model.scene.children];
-    // 日時に応じた環境光の輝度情報を取得
-    const environment = scene.environment;
-    // 環境光と環境マップを設定
-    for (const key in materials) {
-        materials[key].envMap = environment;
-    }
-
+const Avatar = React.memo(function Avatar({ visitor }: { visitor: Visitor }) {
+    const { scene } = useGLTF("/models/gltf/ghost_other.glb");
+    const { position: p, quaternion: q } = visitor;
     return (
-        <group
-            name={visitor?.id}
-            position={[visitor?.position?.x, visitor?.position?.y, visitor?.position?.z]}
-            rotation={[visitor?.rotation?.x, visitor?.rotation?.y, visitor?.rotation?.z]}
-        >
-            <Html
-                position={[0, 0.5, 0]}
-                center
-                className="d-flex gap-1 fs-4 fw-bolder"
-            >
+        <group name={visitor.id} position={[p.x, p.y, p.z]}>
+            <Html position={[0, 0.5, 0]} center className="d-flex gap-1 fs-4 fw-bolder">
                 <span className="text-primary">ID:</span>
-                <span className="text-success">{visitor?.id}</span>
+                <span className="text-success">{visitor.id.slice(0, 8)}</span>
             </Html>
-            <primitive object={model?.scene} scale={0.1} />
+            <Clone object={scene} scale={0.1} quaternion={[q.x, q.y, q.z, q.w]} />
         </group>
     );
-}
+});
 
-const MyAvatar: React.FC<MyAvatarProps> = ({ visitor, sendJsonMessage }) => {
-    const bodyRef = useRef<any>(null);
-    const modelRef = useRef<any>(null);
-    const { scene, camera } = useThree();
-    // modelの設定
-    const model = useGLTF("models/gltf/ghost_me.glb");
-    const children = [...model.scene.children];
-    // const { actions } = useAnimations(model?.animations, groupRef);
-    const [subscribeKeys, getKeys] = useKeyboardControls();
+const up = new Vector3(0, 1, 0);
+const MyAvatar = React.memo(function MyAvatar({ send, active }: { send: SendJsonMessage; active: boolean }) {
+    const bodyRef = useRef<RapierRigidBody>(null);
+    const { scene } = useGLTF("/models/gltf/ghost_me.glb");
+    const [subscribe, keys] = useKeyboardControls();
     const { rapier, world } = useRapier();
-    // 日時に応じた環境光の輝度情報を取得
-    const environment = scene.environment;
-    // 環境光と環境マップを設定
-    for (const key in materials) {
-        materials[key].envMap = environment;
-    }
-    // アバターを非表示
-    children.forEach(child => {
-        child.children.forEach(c => {
-            if (c instanceof THREE.Mesh) {
-                c.name = visitor?.id;
-                if (c.name === visitor?.id) {
-                    c.material.transparent = true;
-                    c.material.opacity = 0;
-                    c.material.needsUpdate = true;
-                }
-            }
-        });
+    const sent = useRef<Pose | null>(null);
+    const next = useRef(0);
+    const motion = useMemo(() => ({
+        direction: new Vector3(), impulse: new Vector3(), rotation: new Quaternion(),
+    }), []);
+
+    useEffect(() => subscribe(state => state.jump, pressed => {
+        const body = bodyRef.current;
+        if (!active || !pressed || !body) return;
+        const ray = new rapier.Ray(body.translation(), { x: 0, y: -1, z: 0 });
+        if (world.castRay(ray, 0.4, true, undefined, undefined, undefined, body)) {
+            body.applyImpulse({ x: 0, y: 0.13, z: 0 }, true);
+        }
+    }), [active, subscribe, rapier, world]);
+
+    useFrame(({ camera }, delta) => {
+        const body = bodyRef.current;
+        if (!body) return;
+        const p = body.translation();
+        camera.position.set(p.x, p.y + 0.35, p.z - 0.15);
+        const { direction, impulse, rotation } = motion;
+        camera.getWorldDirection(direction);
+        const angle = Math.atan2(direction.x, direction.z) - Math.PI / 2;
+        rotation.setFromAxisAngle(up, angle);
+        body.setRotation(rotation, true);
+        const { forward, backward, leftward, rightward } = keys();
+        impulse.set(Number(forward) - Number(backward), 0, Number(rightward) - Number(leftward));
+        if (active) body.applyImpulse(impulse.multiplyScalar(0.2 * delta).applyQuaternion(rotation), true);
+
+        const now = performance.now();
+        if (now < next.current) return;
+        next.current = now + 100;
+        const { x, y, z, w } = rotation;
+        const pose = { position: { x: p.x, y: p.y, z: p.z }, quaternion: { x, y, z, w } };
+        if (poseChanged(sent.current, pose) && send(pose)) sent.current = pose;
     });
-
-    // 小数点第3位までを切り捨てる
-    const truncateToThirdDecimalPlace = (num: number): number => {
-        return Math.floor(num * 100) / 100;
-    }
-    // ジャンプ
-    const jump = (): void => {
-        const origin = bodyRef.current.translation();
-        origin.y -= 0.1;
-        const direction = { x: 0, y: 0.2, z: 0 };
-        const ray = new rapier.Ray(origin, direction);
-        const hit: any = world.castRay(ray, 0.3, true);
-        if (hit.toi < 0.4) {
-            bodyRef.current.applyImpulse({ x: 0, y: 0.13, z: 0 });
-        }
-    }
-
-    // 最後のカメラ位置を保存し、数値パラメータを小数点第3位まで切り捨てる
-    let lastCameraPosition: THREE.Vector3 = new THREE.Vector3();
-    lastCameraPosition.copy(camera.position);
-    lastCameraPosition.x = truncateToThirdDecimalPlace(lastCameraPosition.x);
-    lastCameraPosition.y = truncateToThirdDecimalPlace(lastCameraPosition.y);
-    lastCameraPosition.z = truncateToThirdDecimalPlace(lastCameraPosition.z);
-
-    useFrame((state, delta) => {
-        if (bodyRef.current) {
-            const body = bodyRef.current;
-            const bodyPosition = body.translation();
-            const cameraPosition = new THREE.Vector3();
-            cameraPosition.copy(bodyPosition);
-            cameraPosition.y += 0.35;
-            cameraPosition.z -= 0.15;
-            // カメラ位置を更新
-            state.camera.position.copy(cameraPosition);
-            // カメラの位置を取得
-            const direction = new THREE.Vector3();
-            state.camera.getWorldDirection(direction);
-            // X軸（上下）の成分を除去
-            direction.y = 0;
-            direction.normalize();
-            // カメラの回転に-90度を加える
-            const angle = Math.atan2(direction.x, direction.z) - THREE.MathUtils.degToRad(90);
-            // コントローラー
-            const { forward, backward, leftward, rightward } = getKeys();
-            const impulse = new THREE.Vector3(0, 0, 0);
-            const impulseStrength = 0.2 * delta;
-            if (forward) {
-                impulse.x += impulseStrength;
-            }
-            if (backward) {
-                impulse.x -= impulseStrength;
-            }
-            if (leftward) {
-                impulse.z -= impulseStrength;
-            }
-            if (rightward) {
-                impulse.z += impulseStrength;
-            }
-            // メッシュのローカル座標系にインパルスを適用
-            // RigidBodyの向きをカメラの向きに設定
-            const quaternion = new THREE.Quaternion();
-            quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), angle);
-            body.setRotation(quaternion, true);
-            impulse.applyQuaternion(quaternion);
-            body.applyImpulse(impulse);
-            // 現在のカメラ位置を取得し、数値パラメータを小数点第3位まで切り捨てる
-            const currentCameraPosition = new THREE.Vector3();
-            currentCameraPosition.copy(camera.position);
-            currentCameraPosition.x = truncateToThirdDecimalPlace(currentCameraPosition.x);
-            currentCameraPosition.y = truncateToThirdDecimalPlace(currentCameraPosition.y);
-            currentCameraPosition.z = truncateToThirdDecimalPlace(currentCameraPosition.z);
-            // カメラ位置が更新された場合、最新のカメラ位置を送信
-            if (
-                currentCameraPosition.x !== lastCameraPosition.x ||
-                currentCameraPosition.y !== lastCameraPosition.y ||
-                currentCameraPosition.z !== lastCameraPosition.z
-            ) {
-                console.log("update");
-                sendJsonMessage({
-                    channel_name: visitor?.channel_name,
-                    position: currentCameraPosition,
-                    rotation: { x: 0, y: 0, z: 0 }
-                });
-                lastCameraPosition = currentCameraPosition;
-            }
-            console.log(body.rotation())
-        }
-    });
-
-    useEffect(() => {
-        const unsubscribeJump = subscribeKeys(
-            (state) => state.jump,
-            (value) => {
-                if (value) jump();
-            }
-        );
-        return () => {
-            unsubscribeJump();
-        }
-    }, []);
-
-    // useEffect(() => {
-    //     actions["up_down"]?.play();
-    // }, [actions]);
 
     return (
-        <group>
-            <RigidBody
-                ref={bodyRef}
-                colliders="cuboid"
-                canSleep={false}
-                name={visitor?.id}
-                restitution={0}
-                friction={5}
-                linearDamping={0}
-                angularDamping={0}
-                position={[avatarInitialState.position.x, avatarInitialState.position.y, avatarInitialState.position.z]}
-                rotation={[avatarInitialState.rotation.x, avatarInitialState.rotation.y, avatarInitialState.rotation.z]}
-            >
-                <primitive object={model?.scene} ref={modelRef} name="my avatar" scale={0.1} />
-            </RigidBody>
-        </group>
+        <RigidBody ref={bodyRef} colliders="cuboid" canSleep={false} friction={5}
+            position={[0, 0.3, 10]} quaternion={[0, 0, 0, 1]} includeInvisible>
+            <primitive object={scene} visible={false} scale={0.1} />
+        </RigidBody>
     );
-}
-
-export default Avatars;
+});

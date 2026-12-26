@@ -1,8 +1,8 @@
 import React, { useRef, useEffect } from "react"
 import { useHelper } from "@react-three/drei";
 import { DirectionalLightHelper, DirectionalLight } from "three";
-import { TimePoint } from "@/types";
 import { getSunIntensity, getSunLightColor } from "@/utils/environments";
+import { TimePoint } from "@/types/weather";
 
 type Props = {
     description: string;
@@ -20,7 +20,7 @@ const SunLight: React.FC<Props> = ({ description, timePoint }) => {
           intensity: number = getSunIntensity(description, timePoint);
 
     useEffect(() => {
-        if (sunLightHelper.current !== undefined) {
+        if (sunLightHelper.current) {
             sunLightHelper.current.visible = false;
         }
     }, [sunLightHelper]);
@@ -45,4 +45,4 @@ const SunLight: React.FC<Props> = ({ description, timePoint }) => {
     );
 }
 
-export default SunLight;
+export default React.memo(SunLight);

@@ -1,11 +1,11 @@
-import React, { useEffect, useRef } from "react";
+import React, { useRef } from "react";
 import { useThree } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import { RigidBody } from "@react-three/rapier";
 import { Mesh, Color, Texture, MeshStandardMaterial } from "three";
-import { TimePoint } from "@/types";
 import { materials } from "@/data/mountain-materials";
 import { getEnvMapIntensity } from "@/utils/environments";
+import { TimePoint } from "@/types/weather";
 
 type Props = {
     description: string;
@@ -91,7 +91,7 @@ const Stage: React.FC<Props> = ({ description, timePoint }) => {
     });
 
     return (
-        <group renderOrder={0} name="mountain" ref={groupRef}>
+        <group name="mountain" ref={groupRef}>
             <RigidBody
                 colliders="trimesh"
                 type="kinematicPosition"
@@ -105,4 +105,4 @@ const Stage: React.FC<Props> = ({ description, timePoint }) => {
     );
 }
 
-export default Stage;
+export default React.memo(Stage);

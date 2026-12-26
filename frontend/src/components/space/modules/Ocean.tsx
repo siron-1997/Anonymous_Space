@@ -1,5 +1,5 @@
-import React, { useRef, useMemo } from "react";
-import { extend, useThree, useLoader, useFrame, Object3DNode } from "@react-three/fiber";
+import React, { useRef } from "react";
+import { extend, useThree, useLoader, useFrame, ThreeElement } from "@react-three/fiber";
 import {
     Texture,
     TextureLoader,
@@ -9,15 +9,13 @@ import {
     WebGLRenderer,
     MathUtils
 } from "three";
-import { Water } from "three/examples/jsm/objects/Water";
+import { Water } from "three/examples/jsm/objects/Water.js";
 
 extend({ Water });
 
-declare global {
-    namespace JSX {
-        interface IntrinsicElements {
-            water: Object3DNode<Water, typeof Water>;
-        }
+declare module "@react-three/fiber" {
+    interface ThreeElements {
+        water: ThreeElement<typeof Water>;
     }
 }
 
@@ -36,15 +34,15 @@ type WaterConfig = {
 const Ocean: React.FC = () => {
     const waterRef = useRef<any>(null);
     const gl = useThree(state => state.gl);
-
+    // テクスチャー読み込み
     const waterNormals = useLoader(
         TextureLoader,
         "images/textures/waternormals.jpg"
     );
     waterNormals.wrapS = waterNormals.wrapT = RepeatWrapping;
 
-    const geom: PlaneGeometry = useMemo(() => new PlaneGeometry(15, 15), []);
-    const config: WaterConfig = useMemo(() => ({
+    const geom: PlaneGeometry = new PlaneGeometry(15, 15);
+    const config: WaterConfig = {
         textureWidth: 512,
         textureHeight: 512,
         waterNormals,
@@ -54,13 +52,13 @@ const Ocean: React.FC = () => {
         distortionScale: 1.6,
         fog: true,
         format: gl,
-    }), [waterNormals, gl]);
+    };
 
     useFrame((_, delta) => {
-        if (waterRef) {
+        if (waterRef.current) {
             waterRef.current.material.uniforms["time"].value += delta * 0.2;
         }
-    })
+    });
 
     return (
         <group name="water" position-y={- 0.095}>
@@ -68,10 +66,10 @@ const Ocean: React.FC = () => {
                 ref={waterRef}
                 args={[geom, config]}
                 rotation-x={MathUtils.degToRad(- 90)}
-                name={"my ocean"}    
+                name={"my-ocean"}
             />
         </group>
     );
 }
 
-export default Ocean;
+export default React.memo(Ocean);

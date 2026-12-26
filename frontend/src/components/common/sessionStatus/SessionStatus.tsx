@@ -1,4 +1,4 @@
-import React, { useContext, useEffect } from "react";
+import React, { useContext } from "react";
 import { VisitorContext } from "@/App";
 import s from "./SessionStatus.module.css";
 

@@ -1,9 +1,10 @@
-import React, { useEffect, useRef } from "react";
-import { useThree } from "@react-three/fiber";
-import { BakeShadows, PointerLockControls } from "@react-three/drei";
+import React from "react";
+import { Weather } from "@/utils/weather";
+import { BakeShadows } from "@react-three/drei";
 import { Physics } from "@react-three/rapier";
 import {
     Avatars,
+    Controls,
     Clouds,
     Fog,
     Lightning,
@@ -14,15 +15,16 @@ import {
     SunLight,
     WeatherEnvironment
 } from "./modules";
-import { TimePoint } from "@/types";
+import { TimePoint } from "@/types/weather";
 
 type Props = {
-    weatherData: any;
+    active: boolean;
+    weatherData: Weather;
     timePoint: TimePoint;
     setIsLocked: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
-const Experience: React.FC<Props> = ({ weatherData, timePoint, setIsLocked }) => {
+const Experience: React.FC<Props> = ({ weatherData, timePoint, setIsLocked, active }) => {
 
     return (
         <>
@@ -45,18 +47,14 @@ const Experience: React.FC<Props> = ({ weatherData, timePoint, setIsLocked }) =>
                 {/* セクション */}
                 <Section />
                 {/* アバター */}
-                <Avatars />
+                <Avatars active={active} />
                 {/* ステージ */}
                 <Stage description={weatherData.weather[0].description} timePoint={timePoint} />
                 {/* シャドウベイク */}
                 <BakeShadows />
             </Physics>
             {/* コントローラー */}
-            <PointerLockControls
-                makeDefault
-                onLock={() => setIsLocked(true)}
-                onUnlock={() => setIsLocked(false)}
-            />
+            <Controls setActive={setIsLocked} />
         </>
     );
 }

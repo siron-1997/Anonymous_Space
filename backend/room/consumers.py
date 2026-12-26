@@ -1,111 +1,158 @@
-import uuid
+import asyncio
 import json
 import logging
-import asyncio
-from channels.generic.websocket import AsyncWebsocketConsumer
+import math
+import time
+import uuid
+from contextlib import suppress
 
-logger = logging.getLogger(__name__)
+from channels.generic.websocket import AsyncWebsocketConsumer
+from django.conf import settings
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
+
+log = logging.getLogger(__name__)
+INTERVAL = 0.1
+LEASE = 30
+SPAWN = {
+    "position": {"x": 0, "y": 0.3, "z": 10},
+    "quaternion": {"x": 0, "y": 0, "z": 0, "w": 1},
+}
+
+
+def parse_pose(text):
+    if not text or len(text.encode("utf-8")) > 512:
+        raise ValueError
+    pose = json.loads(text)
+    if not isinstance(pose, dict) or pose.keys() != {"position", "quaternion"}:
+        raise ValueError
+    for name, axes, limit in (("position", "xyz", 500), ("quaternion", "xyzw", 1)):
+        vector = pose[name]
+        if not isinstance(vector, dict) or vector.keys() != set(axes):
+            raise ValueError
+        for n in vector.values():
+            if type(n) not in (int, float) or not (-limit <= n <= limit):
+                raise ValueError
+    if not math.isclose(sum(n*n for n in pose["quaternion"].values()), 1, abs_tol=0.001):
+        raise ValueError
+    return pose
+
+
+class Room:
+    """Redis owns membership. One short-lived read cache per ASGI worker."""
+    def __init__(self, db, key="anonymous:v2:visitors"):
+        self.db = db
+        self.key = key
+        self.lock = asyncio.Lock()
+        self.until = 0
+        self.snapshot = {}
+
+    async def put(self, visitor_id, pose):
+        # Redis 8 HSETEX writes pose and expiration atomically.
+        await self.db.hsetex(self.key, visitor_id, json.dumps(pose), ex=LEASE)
+
+    async def leave(self, visitor_id):
+        await self.db.hdel(self.key, visitor_id)
+        self.until = 0
+
+    async def read(self, fresh=False):
+        async with self.lock:
+            if fresh or time.monotonic() >= self.until:
+                raw = await self.db.hgetall(self.key)
+                self.snapshot = {uid: {"id": uid, **json.loads(data)} for uid, data in raw.items()}
+                self.until = time.monotonic() + INTERVAL / 2
+            return self.snapshot
+
+
+room = Room(Redis.from_url(settings.REDIS_URL, decode_responses=True,
+                           socket_timeout=2, socket_connect_timeout=2))
+
 
 class RoomConsumer(AsyncWebsocketConsumer):
-    # 訪問者数
-    visitor_id: dict = {}
-    # 訪問者の情報
-    visitor_info: list = []
+    async def __call__(self, scope, receive, send):
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            # Also release the lease on cancelled handshakes and transport errors.
+            if hasattr(self, "uid"):
+                await self.shutdown()
 
-    """
-    クライアントがWebSocketに接続したときに実行し、
-    接続を特定のグループ (room) に追加して接続を受け入れる
-    """
     async def connect(self):
-        self.room_group_name: str = 'room'
-        # ルームグループに参加
-        await self.channel_layer.group_add(self.room_group_name, self.channel_name)
-        # 接続を受け入れる
-        await self.accept()
-        # 訪問者IDを生成
-        RoomConsumer.visitor_id[self.channel_name] = str(uuid.uuid4())[:8]
-        # 訪問者の情報を保存
-        RoomConsumer.visitor_info.append({
-            'channel_name': self.channel_name,                # チャンネル
-            'id': RoomConsumer.visitor_id[self.channel_name], # 訪問者ID
-            'position': { 'x': 0, 'y': 0.3, 'z': 10 },        # 初期位置
-            'rotation': { 'x': 0, 'y': 0, 'z': 0}             # 初期回転
-        })
-        # ログ出力
-        logger.info(f"{self.channel_name} チャンネルを {self.room_group_name} に追加しました")
-        logger.info(f"{RoomConsumer.visitor_id[self.channel_name]}が参加しました")
-        logger.info(f"訪問者数: {len(RoomConsumer.visitor_info)}")
-        logger.info(f"訪問者情報: {RoomConsumer.visitor_info}")
-        # WebSocket に訪問者数と訪問者情報を送信
-        await self.send(text_data=json.dumps({
-            'my_id': RoomConsumer.visitor_id[self.channel_name],
-            'visitor_info': RoomConsumer.visitor_info
-        }))
-        # ルームグループに訪問者情報をブロードキャスト
-        await self.channel_layer.group_send(
-            self.room_group_name, {
-                'type': 'broadcast_visitor_all'
-            }
-        )
+        self.store = room
+        self.uid = uuid.uuid4().hex
+        self.pose = SPAWN
+        self.pending = None
+        self.tokens = 30
+        self.updated = time.monotonic()
+        self.task = None
+        self.closing = False
+        try:
+            await self.store.put(self.uid, self.pose)
+            self.previous = await self.store.read(fresh=True)
+            await self.accept()
+            await self.send(text_data=json.dumps({
+                "type": "snapshot", "my_id": self.uid,
+                "visitor_info": list(self.previous.values()),
+            }))
+            self.task = asyncio.create_task(self.sync())
+        except (RedisError, OSError):
+            await self.shutdown(1011)
 
-    """
-    クライアントがWebSocketから切断したときに呼び出され、
-    接続を特定のグループ (room) から削除する
-    """
+    async def receive(self, text_data=None, bytes_data=None):
+        if self.closing:
+            return
+        now = time.monotonic()
+        self.tokens = min(30, self.tokens + (now - self.updated) * 20)
+        self.updated = now
+        if self.tokens < 1:
+            await self.shutdown(1008)
+            return
+        self.tokens -= 1
+        try:
+            self.pending = parse_pose(text_data)
+        except (ValueError, RecursionError):
+            await self.shutdown(1008)
+
+    async def sync(self):
+        refresh = time.monotonic() + LEASE / 3
+        try:
+            while True:
+                await asyncio.sleep(INTERVAL)
+                if self.pending or time.monotonic() >= refresh:
+                    self.pose = self.pending or self.pose
+                    self.pending = None
+                    await self.store.put(self.uid, self.pose)
+                    refresh = time.monotonic() + LEASE / 3
+                current = await self.store.read()
+                changed = [v for k, v in current.items()
+                           if k != self.uid and self.previous.get(k) != v]
+                left = list(self.previous.keys() - current.keys() - {self.uid})
+                if changed or left:
+                    await self.send(text_data=json.dumps({
+                        "type": "delta", "changed": changed, "left": left,
+                    }))
+                self.previous = current
+        except (RedisError, OSError):
+            await self.shutdown(1011)
+        except Exception:
+            log.exception("Room synchronization failed")
+            await self.shutdown(1011)
+
+    async def shutdown(self, code=None):
+        if self.closing:
+            return
+        self.closing = True
+        if self.task and self.task is not asyncio.current_task():
+            self.task.cancel()
+            with suppress(asyncio.CancelledError):
+                await self.task
+        try:
+            await self.store.leave(self.uid)
+        except RedisError:
+            log.warning("Room cleanup deferred to lease expiry")
+        if code:
+            with suppress(OSError):
+                await self.close(code=code)
+
     async def disconnect(self, close_code):
-        # 退出グループ
-        await self.channel_layer.group_discard(self.room_group_name, self.channel_name)
-        # 退出者のIDを取得
-        visitor_id: str = next((info['id'] for info in RoomConsumer.visitor_info if info['channel_name'] == self.channel_name), None)
-        # 訪問者情報から退出者を削除
-        RoomConsumer.visitor_info = [info for info in RoomConsumer.visitor_info if info['channel_name'] != self.channel_name]
-        # ログ出力
-        logger.info(f"{self.channel_name} チャンネルを {self.room_group_name} から削除")
-        logger.info(f"{visitor_id}が退出しました")
-        logger.info(f"訪問者数: {len(RoomConsumer.visitor_info)}")
-        logger.info(f"訪問者情報: {RoomConsumer.visitor_info}")
-        # WebSocket に訪問者数と訪問者情報を送信
-        await self.send(text_data=json.dumps({
-            'my_id': RoomConsumer.visitor_id[self.channel_name],
-            'visitor_info': RoomConsumer.visitor_info
-        }))
-        # ルームグループに訪問者情報をブロードキャスト
-        await self.channel_layer.group_send(
-            self.room_group_name, {
-                'type': 'broadcast_visitor_all'
-            }
-        )
-
-    """
-    クライアントからメッセージを受信したときに実行し、
-    受信したメッセージを特定のグループ(room)へ送信
-    """
-    async def receive(self, text_data):
-        # Jsonデータ読み込み
-        text_data_json = json.loads(text_data)
-        # ログ出力
-        logger.info(f"受信データ: {text_data_json}")
-        position = text_data_json['position']
-        rotation = text_data_json['rotation']
-        # 訪問者の情報を更新
-        for info in RoomConsumer.visitor_info:
-            if info['channel_name'] == self.channel_name:
-                info['position'] = position
-                info['rotation'] = rotation
-                break
-        # ルームグループに訪問者情報をブロードキャスト
-        await self.channel_layer.group_send(
-            self.room_group_name,
-            {
-                'type': 'broadcast_visitor_all'
-            }
-        )
-
-    """
-    訪問者情報、訪問者数をブロードキャスト
-    """
-    async def broadcast_visitor_all(self, event):
-        await self.send(text_data=json.dumps({
-            'my_id': RoomConsumer.visitor_id[self.channel_name],
-            'visitor_info': RoomConsumer.visitor_info
-        }))
+        await self.shutdown()
