@@ -1,0 +1,49 @@
+import { PerspectiveCamera, Plane, Vector4 } from "three";
+import { cityGate, crossed, exitOf, frameGate, height, lakeGate, makeScissor, previewSize, through, width, worldPoint } from "./travel";
+import { district } from "./district";
+
+describe.each([lakeGate,cityGate])("portal at $x", gate=>{
+    const point=(x:number,z:number,y=.15)=>worldPoint({x,y,z},gate);
+    it("detects the swept capsule crossing, excluding the door frame",()=>{
+        expect(crossed(point(.22,.1),point(-.4,-.2),gate)).toBe(true);
+        expect(crossed(point(.14,-.1),point(.1,.3),gate)).toBe(true);
+        expect(crossed(point(.43,-.1),point(.5,.3),gate)).toBe(false);
+        expect(crossed(point(0,-.1),point(0,-.2),gate)).toBe(false);
+        expect(crossed(point(0,-.1,height),point(0,.3,height),gate)).toBe(false);
+    });
+    it("preserves position on a round trip",()=>{
+        const p=point(.21,1.34,.57);
+        expect(through(through(p,gate),exitOf(gate)).distanceTo(p)).toBeLessThan(1e-8);
+    });
+    it.each([3,-2,.04,-.03])("matches screen coordinates on both sides at depth %f",z=>{
+        const eye=new PerspectiveCamera(45,16/9,.01,82);
+        eye.position.copy(point(.12,z,.56));
+        eye.lookAt(point(.11,0,.56));
+        eye.updateMatrixWorld();
+        const virtual=new PerspectiveCamera(), clip=new Plane();
+        frameGate(virtual,eye,gate,clip);
+        const p=point(-width/2,0,height);
+        expect(through(p,gate).project(virtual).distanceTo(p.project(eye))).toBeLessThan(1e-7);
+        expect(clip.distanceToPoint(virtual.position)).toBeCloseTo(-Math.abs(z));
+        expect(clip.distanceToPoint(through(point(0,-z),gate))).toBeCloseTo(Math.abs(z));
+        const rect=new Vector4();
+        const visible=makeScissor();
+        expect(visible(eye,gate,1920,1080,rect)).toBe(true);
+        if(Math.abs(z)<.1) expect(rect.toArray()).toEqual([0,0,1920,1080]);
+        else expect(rect.z*rect.w).toBeLessThan(1920*1080*.5);
+        eye.lookAt(point(.12,2*z,.56));
+        eye.updateMatrixWorld();
+        expect(visible(eye,gate,1920,1080,rect)).toBe(false);
+    });
+});
+it("keeps native resolution up to the preview pixel budget",()=>{
+    expect(previewSize(1920,1080)).toEqual([1920,1080]);
+    expect(previewSize(3840,2160)).toEqual([2560,1440]);
+});
+it("batches the town within a small static geometry budget",()=>{
+    const model=district();
+    expect(model.positions.length/9).toBeLessThan(30000);
+    expect(model.positions.length).toBe(model.colors.length);
+    expect(model.colors.every(Number.isFinite)).toBe(true);
+    expect(model.labels.length).toBeLessThanOrEqual(32);
+});

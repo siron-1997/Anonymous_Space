@@ -19,7 +19,7 @@ function Panel({ at, size, color }: { at: Triple; size: Triple; color: string })
     </mesh>;
 }
 
-export function StageScreen({ timePoint, watching }: { timePoint: TimePoint; watching: boolean }) {
+export function StageScreen({ timePoint, watching, away }: { away:boolean; timePoint: TimePoint; watching: boolean }) {
     const personal = useContext(PersonalPlayback);
     const [film] = useContext(FilmContext);
     const video = watching ? null : film;
@@ -30,7 +30,7 @@ export function StageScreen({ timePoint, watching }: { timePoint: TimePoint; wat
     const light = personal !== undefined || showing ? "#ffb473" : "#68f1db";
     return <>
         <ScreenLight timePoint={timePoint} playing={personal ?? showing?.playing} />
-        {personal === undefined && (!showing || !isLocalVideo(showing.video)) &&
+        {!away && personal === undefined && (!showing || !isLocalVideo(showing.video)) &&
             <group position={[screen.x, screen.y + (watching ? 1.32 : 1.43), screen.z]}>
                 <Float speed={1.7} rotationIntensity={0} floatIntensity={0.12}>
                     <Html center distanceFactor={6.3} zIndexRange={[3, 1]} style={{pointerEvents:"none"}}>

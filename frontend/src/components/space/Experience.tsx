@@ -15,6 +15,7 @@ import {
     SunLight,
     WeatherEnvironment
 } from "./modules";
+import { Passage } from "../passage/Passage";
 import { StageScreen } from "../cinema/StageScreen";
 import { TimePoint } from "@/types/weather";
 
@@ -24,12 +25,13 @@ type Props = {
     display: React.RefObject<HTMLDivElement | null>;
     setNear: (value: boolean) => void;
     watching: boolean;
+    city: boolean;
     weatherData: Weather;
     timePoint: TimePoint;
     setIsLocked: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
-const Experience: React.FC<Props> = ({ weatherData, timePoint, setIsLocked, active, display, surface, setNear, watching }) => {
+const Experience: React.FC<Props> = ({ city, weatherData, timePoint, setIsLocked, active, display, surface, setNear, watching }) => {
 
     return (
         <>
@@ -41,21 +43,22 @@ const Experience: React.FC<Props> = ({ weatherData, timePoint, setIsLocked, acti
                 <Fog humidity={weatherData.main.humidity} timePoint={timePoint} />
                 {/* 太陽 */}
                 <SunLight description={weatherData.weather[0].description} timePoint={timePoint} />
-                {/* 雨の時、シーンに追加 */}
-                <Ocean />
-                {/* 星 */}
-                <Star amount={weatherData.clouds.all} timePoint={timePoint} />
-                {/* 薄曇、散在雲、切雲のときはBrokenCloudでそれ以外はCloud */}
-                <Clouds amount={weatherData.clouds.all} description={weatherData.weather[0].description} timePoint={timePoint} />
-                {/* 雷 */}
-                <Lightning description={weatherData.weather[0].description} />
-                {/* セクション */}
-                {!watching && <Section />}
-                {/* アバター */}
                 <Avatars active={active} display={display} surface={surface} setNear={setNear} />
-                <StageScreen timePoint={timePoint} watching={watching} />
-                {/* ステージ */}
-                <Stage description={weatherData.weather[0].description} timePoint={timePoint} />
+                <Passage watching={watching}>
+                    {/* 雨の時、シーンに追加 */}
+                    <Ocean />
+                    {/* 星 */}
+                    <Star amount={weatherData.clouds.all} timePoint={timePoint} />
+                    {/* 薄曇、散在雲、切雲のときはBrokenCloudでそれ以外はCloud */}
+                    <Clouds amount={weatherData.clouds.all} description={weatherData.weather[0].description} timePoint={timePoint} />
+                    {/* 雷 */}
+                    <Lightning description={weatherData.weather[0].description} />
+                    {/* セクション */}
+                    {!watching && <Section />}
+                    <StageScreen away={city} timePoint={timePoint} watching={watching} />
+                    {/* ステージ */}
+                    <Stage description={weatherData.weather[0].description} timePoint={timePoint} />
+                </Passage>
                 {/* シャドウベイク */}
                 <BakeShadows />
             </Physics>

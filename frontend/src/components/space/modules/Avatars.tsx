@@ -1,11 +1,13 @@
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Clone, Html, useGLTF, useKeyboardControls } from "@react-three/drei";
-import { CapsuleCollider, RapierRigidBody, RigidBody, useBeforePhysicsStep, useRapier } from "@react-three/rapier";
+import { CapsuleCollider, RapierRigidBody, RigidBody, useAfterPhysicsStep, useBeforePhysicsStep, useRapier } from "@react-three/rapier";
 import { Group, Quaternion, Vector3 } from "three";
 import { VisitorContext } from "@/App";
 import { Position, Pose, poseChanged, SendJsonMessage, Visitor } from "@/types/websocket";
 import { Effects } from "../../cinema/effects";
+import { Navigation } from "../../passage/Navigation";
+import { crossed, exitOf, gateOf, inCity, through, turnThrough, worldPoint } from "../../passage/travel";
 import { walkingVelocity } from "./walking";
 import { frameScreen, makeProjection, placePlayer, screen, sightVolume, terminal } from "../../cinema/projection";
 
@@ -18,10 +20,14 @@ type View = {
 
 export default function Avatars(view: View) {
     const { lastMessageData, sendJsonMessage } = useContext(VisitorContext);
-    return <>{lastMessageData.visitor_info.map(visitor =>
-        visitor.id === lastMessageData.my_id
-            ? <MyAvatar key={visitor.id} send={sendJsonMessage} {...view} />
-            : <React.Suspense key={visitor.id} fallback={null}><Avatar visitor={visitor} /></React.Suspense>
+    return <MyAvatar key={lastMessageData.my_id} send={sendJsonMessage} {...view} />;
+}
+
+export function OtherAvatars({ city }: { city:boolean }) {
+    const { lastMessageData: room } = useContext(VisitorContext);
+    return <>{room.visitor_info.map(visitor =>
+        visitor.id !== room.my_id && inCity(visitor.position) === city &&
+        <React.Suspense key={visitor.id} fallback={null}><Avatar visitor={visitor} /></React.Suspense>
     )}</>;
 }
 
@@ -41,8 +47,9 @@ const Avatar = React.memo(function Avatar({ visitor }: { visitor: Visitor }) {
         const visible = visibleAvatar(camera.position, p);
         if (avatar.current && avatar.current.visible !== visible) {
             avatar.current.visible = visible;
-            if (label.current) label.current.style.visibility = visible ? "visible" : "hidden";
         }
+        if (label.current) label.current.style.visibility =
+            visible && inCity(camera.position) === inCity(p) ? "visible" : "hidden";
     });
     return (
         <group ref={avatar} name={visitor.id} position={[p.x, p.y, p.z]}>
@@ -61,6 +68,8 @@ const origin = new Vector3();
 const identity = new Quaternion();
 const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, setNear }: View & { send: SendJsonMessage }) {
     const fx = useContext(Effects);
+    const travel = useContext(Navigation);
+    const route = useRef({ city:false, near:true });
     const { lastMessageData: room } = useContext(VisitorContext);
     const nextAudio = useRef(0);
     const project = useMemo(makeProjection, []);
@@ -70,7 +79,7 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
     const camera = useThree(state => state.camera);
     useLayoutEffect(() => {
         camera.position.set(start[0], 0.5, start[2]);
-        camera.lookAt(screen.x, 1.16, screen.z);
+        camera.lookAt(2.35, 1.09, 11.3);
     }, [camera]);
     const [subscribe, keys] = useKeyboardControls();
     const { rapier, world } = useRapier();
@@ -78,7 +87,7 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
     const sent = useRef<Pose | null>(null);
     const next = useRef(0);
     const motion = useMemo(() => ({
-        direction: new Vector3(), rotation: new Quaternion(),
+        direction: new Vector3(), rotation: new Quaternion(), before: new Vector3(),
     }), []);
 
     useEffect(() => subscribe(state => state.jump, pressed => {
@@ -95,6 +104,8 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
     useBeforePhysicsStep(physics => {
         const body = bodyRef.current;
         if (!body) return;
+        const pos = body.translation();
+        motion.before.set(pos.x, pos.y, pos.z);
         const { forward, backward, leftward, rightward } = keys();
         camera.getWorldDirection(motion.direction);
         const velocity = walkingVelocity(body.linvel(), motion.direction,
@@ -103,15 +114,51 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
         body.setLinvel(velocity, true);
     });
 
+    useAfterPhysicsStep(() => {
+        const body = bodyRef.current;
+        if (!body || !active) return;
+        const gate = gateOf(motion.before);
+        const current = body.translation();
+        if (!crossed(motion.before, current, gate)) return;
+        const turn = turnThrough(gate);
+        const v = body.linvel();
+        body.setTranslation(through(current, gate), true);
+        body.setLinvel(new Vector3(v.x, v.y, v.z).applyAxisAngle(up, turn), true);
+        camera.rotateOnWorldAxis(up, turn);
+        next.current = 0;
+    });
+
     useFrame(({ size }) => {
         const body = bodyRef.current;
         if (!body) return;
-        const p = body.translation();
+        let p = body.translation();
         // Recover if the avatar falls beyond the terrain before reporting an invalid pose.
         if (p.y < -8) {
             body.setLinvel({ x: 0, y: 0, z: 0 }, true);
             body.setTranslation({ x: start[0], y: start[1], z: start[2] }, true);
             return;
+        }
+        const gate = gateOf(p);
+        const close = Math.hypot(gate.x-p.x, gate.z-p.z) <= 4;
+        if (travel.requested && active && !display.current) {
+            travel.requested = false;
+            if (close) {
+                const exit = exitOf(gate);
+                const landing = worldPoint({x:0, y:0.18, z:0.95}, exit);
+                body.setTranslation(landing, true);
+                body.setLinvel({x:0,y:0,z:0}, true);
+                p = landing;
+                camera.rotation.set(0.105, exit.yaw + Math.PI, 0, "YXZ");
+                next.current = 0;
+            } else {
+                camera.position.set(p.x, p.y + 0.35, p.z);
+                camera.lookAt(gate.x, 0.78, gate.z);
+            }
+        }
+        const city = inCity(p);
+        if (route.current.city !== city || route.current.near !== close) {
+            route.current = {city, near:close};
+            travel.update(route.current);
         }
         const nearby = Math.hypot(p.x - terminal.x, p.z - terminal.z) <= 3;
         if (nearby !== near.current) {
@@ -129,7 +176,7 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
             camera.position.set(p.x, p.y + 0.35, p.z);
         }
         if (surface.current && "fov" in camera) {
-            placePlayer(surface.current, camera, size, target, active, project, () => {
+            placePlayer(surface.current, camera, size, target, active && !city, project, () => {
                 // An embedded player cannot be split around foreground geometry.
                 const volume = new rapier.ConvexPolyhedron(sightVolume(camera.position));
                 if (world.intersectionWithShape(origin, identity, volume,

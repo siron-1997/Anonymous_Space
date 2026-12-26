@@ -3,6 +3,7 @@ import { Canvas } from "@react-three/fiber";
 import { ReinhardToneMapping } from "three";
 import { CinemaEffects, Effects, FilmContext, PersonalPlayback } from "../cinema/effects";
 import Cinema from "../cinema/Cinema";
+import { Navigation, usePassage } from "../passage/Navigation";
 import Experience from "./Experience";
 import { getBackgroundColor } from "@/utils/environments";
 import { initialWeather } from "@/data/initial-weather";
@@ -16,6 +17,7 @@ type Props = {
 };
 
 function Space({ setIsLocked, isLocked, watching, setWatching }: Props) {
+    const { navigation, prompt, city } = usePassage(watching, isLocked, setIsLocked);
     const film = useState<HTMLVideoElement | null>(null);
     const [personal, setPersonal] = useState<boolean>();
     const fx = useMemo(() => new CinemaEffects(), []);
@@ -64,6 +66,7 @@ function Space({ setIsLocked, isLocked, watching, setWatching }: Props) {
     return (
         <Effects.Provider value={fx}>
             <FilmContext.Provider value={film}>
+                {prompt}
                 <Cinema onPersonalChange={setPersonal} near={near} walking={isLocked} watching={watching} display={display} surface={surface}
                     setWatching={setWatching} setIsLocked={setIsLocked} />
                 {!watching && !isLocked && <aside className="weather-choice">
@@ -88,7 +91,9 @@ function Space({ setIsLocked, isLocked, watching, setWatching }: Props) {
                         camera={{ fov: 45, near: 0.01, far: 400 }}
                         style={{ background: getBackgroundColor(timePoint) }}>
                         <PersonalPlayback.Provider value={personal}>
-                            <Experience display={display} surface={surface} setNear={setNear} watching={watching} active={isLocked} weatherData={weather} timePoint={timePoint} setIsLocked={setIsLocked} />
+                            <Navigation.Provider value={navigation}>
+                                <Experience city={city && !watching} display={display} surface={surface} setNear={setNear} watching={watching} active={isLocked} weatherData={weather} timePoint={timePoint} setIsLocked={setIsLocked} />
+                            </Navigation.Provider>
                         </PersonalPlayback.Provider>
                     </Canvas>
                 </div>
