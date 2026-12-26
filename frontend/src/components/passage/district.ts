@@ -50,7 +50,7 @@ export function district() {
     }
     for(let j=-10;j<11;j+=1) {
         if(j<-4 || j>0 && j<5 || j>7) box(0,0,j,.045,.006,.54,"#ffbc68");
-        if(Math.abs(j)>2) box(j,0,-1.82,.52,.006,.04,"#ffbc68");
+        if(Math.abs(j)>2 && Math.abs(j)!==7) box(j,0,-1.82,.52,.006,.04,"#ffbc68");
     }
     for(let i=0;i<blocks.length;i++){
         const {side,x,z,h}=blocks[i], [title,english,accent]=shops[i];

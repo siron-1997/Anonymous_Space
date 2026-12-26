@@ -1,14 +1,27 @@
 import { Camera, PerspectiveCamera, Plane, Vector3, Vector4 } from "three";
 import type { Position } from "@/types/websocket";
 
-export const cityX = 140;
-export const lakeGate = { x: -2.4, y: .021, z: 11.42, yaw: 3.006 };
-export const cityGate = { x: cityX, y: 0, z: 6, yaw: Math.PI };
-export type Gate = typeof lakeGate;
+export const cityX=140;
+export const volcanoX=260;
+export const islandX=380;
+export const worldNames=["湖畔","灯街","火山","夕暮れの孤島"];
+export type Gate = Position & { yaw:number; world:number; id:number };
+export const lakeGate:Gate={ x:-2.4, y:.021, z:11.42, yaw:3.006, world:0, id:0 };
+export const cityGate:Gate={ x:cityX, y:0, z:6, yaw:Math.PI, world:1, id:0 };
+export const pairs: [Gate,Gate][] = [
+    [lakeGate, cityGate],
+    [{x:cityX+7,y:0,z:-1.82,yaw:-Math.PI/2,world:1,id:1},
+        {x:volcanoX,y:0,z:3,yaw:Math.PI,world:2,id:1}],
+    [{x:cityX-7,y:0,z:-1.82,yaw:Math.PI/2,world:1,id:2},
+        {x:islandX,y:0,z:3,yaw:Math.PI,world:3,id:2}],
+];
+export const gates = pairs.flat();
 export const width = .40, height = .78;
-export const inCity = (p: Position) => p.x > cityX / 2;
-export const exitOf = (gate: Gate) => gate === lakeGate ? cityGate : lakeGate;
-export const gateOf = (p: Position) => inCity(p) ? cityGate : lakeGate;
+export const worldOf = (p:Position) => p.x<70 ? 0 : p.x<200 ? 1 : p.x<320 ? 2 : 3;
+export const exitOf = (gate:Gate) => pairs[gate.id][gate.world===pairs[gate.id][0].world ? 1 : 0];
+const byWorld = worldNames.map((_,world)=>gates.filter(g=>g.world===world));
+const d2 = (p:Position,g:Gate) => (p.x-g.x)**2+(p.z-g.z)**2;
+export const gateOf = (p:Position) => byWorld[worldOf(p)].reduce((a,b)=>d2(p,a)<=d2(p,b)?a:b);
 export const turnThrough = (gate: Gate) => exitOf(gate).yaw + Math.PI - gate.yaw;
 
 export function relative(p: Position, gate: Gate) {
@@ -30,11 +43,11 @@ export function through(p: Position, gate: Gate, out = new Vector3()) {
 export const passable = .84;
 export const reach = 1.4;
 
-export function advanceDoor(progress:number, open:boolean, p:Position, dt:number) {
+export function advanceDoor(progress:number, open:boolean, p:Position, dt:number, protect=true) {
     if (open) return Math.min(1, progress + dt/.48);
     const local=relative(p,gateOf(p));
     // Wait for the avatar to clear the threshold before latching.
-    if (progress>=passable && Math.abs(local.x)<width/2+.14 && Math.abs(local.z)<.19)
+    if (protect && progress>=passable && Math.abs(local.x)<width/2+.14 && Math.abs(local.z)<.19)
         return progress;
     return Math.max(0, progress - dt/.48);
 }

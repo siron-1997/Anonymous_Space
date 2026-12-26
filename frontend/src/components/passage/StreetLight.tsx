@@ -49,6 +49,10 @@ function paintStreet() {
         shadow(side*(width/2+.015),cityGate.z,.035,.05,height);
     }
     pool(0,cityGate.z,width*.85,.13,"#1929426e");
+    for (const side of [-1,1]) {
+        shadow(7*side,-1.82,.052,width+.064,height);
+        pool(7*side,-1.82,.14,.36,"#1929427a");
+    }
     for(const [x,z] of cars) shadow(x,z,.61,1.24,.52);
     const map=new CanvasTexture(canvas);
     map.colorSpace=SRGBColorSpace;

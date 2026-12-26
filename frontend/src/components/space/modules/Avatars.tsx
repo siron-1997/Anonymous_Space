@@ -7,7 +7,7 @@ import { VisitorContext } from "@/App";
 import { Position, Pose, poseChanged, SendJsonMessage, Visitor } from "@/types/websocket";
 import { Effects } from "../../cinema/effects";
 import { Navigation } from "../../passage/Navigation";
-import { advanceDoor, crossed, gateOf, guideStep, height, inCity, passable, reach, through, turnThrough } from "../../passage/travel";
+import { advanceDoor, crossed, gateOf, guideStep, height, lakeGate, passable, reach, through, turnThrough, worldOf } from "../../passage/travel";
 import { walkingVelocity } from "./walking";
 import { frameScreen, makeProjection, placePlayer, screen, sightVolume, terminal } from "../../cinema/projection";
 
@@ -23,10 +23,10 @@ export default function Avatars(view: View) {
     return <MyAvatar key={lastMessageData.my_id} send={sendJsonMessage} {...view} />;
 }
 
-export function OtherAvatars({ city }: { city:boolean }) {
+export function OtherAvatars({ world }: { world:number }) {
     const { lastMessageData: room } = useContext(VisitorContext);
     return <>{room.visitor_info.map(visitor =>
-        visitor.id !== room.my_id && inCity(visitor.position) === city &&
+        visitor.id !== room.my_id && worldOf(visitor.position) === world &&
         <React.Suspense key={visitor.id} fallback={null}><Avatar visitor={visitor} /></React.Suspense>
     )}</>;
 }
@@ -49,7 +49,7 @@ const Avatar = React.memo(function Avatar({ visitor }: { visitor: Visitor }) {
             avatar.current.visible = visible;
         }
         if (label.current) label.current.style.visibility =
-            visible && inCity(camera.position) === inCity(p) ? "visible" : "hidden";
+            visible && worldOf(camera.position) === worldOf(p) ? "visible" : "hidden";
     });
     return (
         <group ref={avatar} name={visitor.id} position={[p.x, p.y, p.z]}>
@@ -69,7 +69,7 @@ const identity = new Quaternion();
 const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, setNear }: View & { send: SendJsonMessage }) {
     const fx = useContext(Effects);
     const travel = useContext(Navigation);
-    const route = useRef({ city:false, near:false });
+    const route = useRef({ gate:lakeGate, near:false });
     const { lastMessageData: room } = useContext(VisitorContext);
     const nextAudio = useRef(0);
     const project = useMemo(makeProjection, []);
@@ -106,23 +106,26 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
         if (!body) return;
         const pos = body.translation();
         motion.before.set(pos.x, pos.y, pos.z);
-        travel.progress = advanceDoor(travel.progress, !!room.door, pos, physics.timestep);
+        const gate = gateOf(pos);
+        travel.progress.forEach((progress,id)=>{
+            travel.progress[id] = advanceDoor(progress, !!room.doors?.[id], pos, physics.timestep, gate.id===id);
+        });
         const { forward, backward, leftward, rightward } = keys();
         camera.getWorldDirection(motion.direction);
         const velocity = walkingVelocity(body.linvel(), motion.direction,
             active ? Number(forward) - Number(backward) : 0,
             active ? Number(rightward) - Number(leftward) : 0, physics.timestep);
-        if (active && travel.progress >= passable && (forward || backward) && !leftward && !rightward)
+        if (active && travel.progress[gate.id] >= passable && (forward || backward) && !leftward && !rightward)
             guideStep(pos, velocity, physics.timestep);
         body.setLinvel(velocity, true);
     });
 
     useAfterPhysicsStep(() => {
         const body = bodyRef.current;
-        if (!body || !active || travel.progress < passable) return;
+        if (!body || !active) return;
         const gate = gateOf(motion.before);
         const current = body.translation();
-        if (!crossed(motion.before, current, gate)) return;
+        if (travel.progress[gate.id] < passable || !crossed(motion.before, current, gate)) return;
         const turn = turnThrough(gate);
         const v = body.linvel();
         body.setTranslation(through(current, gate), true);
@@ -146,15 +149,16 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
         if (travel.requested && active && !display.current) {
             travel.requested = false;
             if (close) {
-                if (room.door !== undefined) send({type:"door", open:!room.door});
+                if (room.doors?.[gate.id] !== undefined)
+                    send({type:"door", gate:gate.id, open:!room.doors[gate.id]});
             } else {
                 camera.position.set(p.x, p.y + 0.35, p.z);
                 camera.lookAt(gate.x, gate.y + height/2, gate.z);
             }
         }
-        const city = inCity(p);
-        if (route.current.city !== city || route.current.near !== close) {
-            route.current = {city, near:close};
+        const city = gate.world!==0;
+        if (route.current.gate !== gate || route.current.near !== close) {
+            route.current = {gate, near:close};
             travel.update(route.current);
         }
         const nearby = Math.hypot(p.x - terminal.x, p.z - terminal.z) <= 3;

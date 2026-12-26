@@ -74,7 +74,7 @@ class RoomTests(SimpleTestCase):
                 self.assertEqual(first["type"], "snapshot")
                 self.assertNotIn("channel_name", str(first))
                 self.assertEqual((first["cinema"] or {}).get("video"), expected_video)
-                self.assertIs(first["door"], door)
+                self.assertEqual(first["doors"], [door, False, False])
                 return ws, first["my_id"]
 
         async def until(ws, predicate):
@@ -128,13 +128,19 @@ class RoomTests(SimpleTestCase):
             await first.send_json_to(dict(type="door", open=True))
             await first.send_json_to(dict(SPAWN, position=dict(x=-2.4, y=.15, z=10.6)))
             self.assertFalse((await until(second, lambda m: any(
-                v["id"] == first_id for v in m.get("changed", []))))["door"])
+                v["id"] == first_id for v in m.get("changed", []))))["doors"][0])
             await first.send_json_to(dict(type="door", open=True))
-            await until(second, lambda m: m.get("door") is True)
+            await until(second, lambda m: m.get("doors") == [True, False, False])
             late, _ = await join(b, door=True)
             await late.send_json_to(dict(SPAWN, position=dict(x=140, y=.15, z=5)))
             await late.send_json_to(dict(type="door", open=False))
-            await until(first, lambda m: m.get("door") is False)
+            await until(first, lambda m: m.get("doors") == [False, False, False])
+            await second.send_json_to(dict(SPAWN, position=dict(x=147, y=.15, z=-1.82)))
+            await second.send_json_to(dict(type="door", gate=1, open=True))
+            await until(first, lambda m: m.get("doors") == [False, True, False])
+            await third.send_json_to(dict(SPAWN, position=dict(x=380, y=.15, z=3)))
+            await third.send_json_to(dict(type="door", gate=2, open=True))
+            await until(first, lambda m: m.get("doors") == [False, True, True])
             await late.disconnect()
             clients.remove(late)
             await fourth.disconnect()
@@ -155,7 +161,7 @@ class RoomTests(SimpleTestCase):
             for ws in clients:
                 await ws.disconnect()
             remaining = await db.hlen(key)
-            await db.delete(key, a.screen_key, a.door_key)
+            await db.delete(key, a.screen_key, *a.door_keys)
             await db.aclose()
         self.assertEqual(remaining, 0)
 

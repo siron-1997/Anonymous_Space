@@ -1,9 +1,15 @@
 import { PerspectiveCamera, Plane, Vector4 } from "three";
-import { advanceDoor, cityGate, crossed, exitOf, frameGate, guideStep, height, lakeGate, makeScissor, previewSize, through, width, worldPoint } from "./travel";
+import { advanceDoor, cityX, gateOf, gates, islandX, volcanoX, crossed, exitOf, frameGate, guideStep, height, makeScissor, previewSize, through, width, worldPoint } from "./travel";
+import { caldera, island } from "./landscape";
 import { district } from "./district";
 
-describe.each([lakeGate,cityGate])("portal at $x", gate=>{
+describe.each(gates)("portal at $x", gate=>{
     const point=(x:number,z:number,y=.15)=>worldPoint({x,y,z},gate);
+    it("connects the nearest door to the matching return door",()=>{
+        expect(gateOf(point(0,1))).toBe(gate);
+        expect(gateOf(through(point(0,-1),gate))).toBe(exitOf(gate));
+        expect(exitOf(exitOf(gate))).toBe(gate);
+    });
     it("detects the swept capsule crossing, excluding the door frame",()=>{
         expect(crossed(point(.22,.1),point(-.4,-.2),gate)).toBe(true);
         expect(crossed(point(.04,-.1),point(.01,.3),gate)).toBe(true);
@@ -45,6 +51,17 @@ describe.each([lakeGate,cityGate])("portal at $x", gate=>{
         eye.updateMatrixWorld();
         expect(visible(eye,gate,1920,1080,rect)).toBe(false);
     });
+});
+it("routes right to the volcano and left to the island when facing the tower",()=>{
+    const destination=(side:number)=>exitOf(gateOf({x:cityX+side*5,y:.15,z:-1.82}));
+    expect(destination(1).x).toBe(volcanoX);
+    expect(destination(-1).x).toBe(islandX);
+});
+it.each([island,caldera])("keeps the new static landscape in one small batch",make=>{
+    const scene=make();
+    expect(scene.positions.every(Number.isFinite)).toBe(true);
+    expect(scene.positions.length/9).toBeLessThan(12000);
+    expect(scene.labels).toHaveLength(0);
 });
 it("keeps native resolution up to the preview pixel budget",()=>{
     expect(previewSize(1920,1080)).toEqual([1920,1080]);

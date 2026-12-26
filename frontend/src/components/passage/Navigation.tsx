@@ -1,15 +1,16 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { VisitorContext } from "@/App";
+import { exitOf, Gate, lakeGate, pairs, worldNames } from "./travel";
 import "./passage.css";
 
-type Route = { city: boolean; near: boolean };
-type Controls = { progress: number; requested: boolean; update: (route: Route) => void };
-export const Navigation = createContext<Controls>({ progress:0, requested: false, update: () => {} });
+type Route = { gate: Gate; near: boolean };
+type Controls = { progress: number[]; requested: boolean; update: (route: Route) => void };
+export const Navigation = createContext<Controls>({ progress:pairs.map(()=>0), requested: false, update: () => {} });
 
 export function usePassage(watching: boolean, active: boolean, setActive: (value: boolean) => void) {
     const { lastMessageData } = useContext(VisitorContext);
-    const [route, update] = useState<Route>({city:false, near:false});
-    const navigation = useMemo(() => ({ progress:0, requested:false, update }), []);
+    const [route, update] = useState<Route>({gate:lakeGate, near:false});
+    const navigation = useMemo(() => ({ progress:pairs.map(()=>0), requested:false, update }), []);
     function enter() {
         if (watching) return;
         navigation.requested = true;
@@ -28,8 +29,8 @@ export function usePassage(watching: boolean, active: boolean, setActive: (value
                 <path d="M2 18V2h13v16M0 18h18M6 2v16l7-2V4z" strokeLinejoin="round"/>
                 <circle cx="10.5" cy="10" r=".55"/>
             </svg>
-            {lastMessageData.door ? "扉を閉じる" : (route.city ? "湖畔" : "灯街")+"の扉を開く"} <kbd>F</kbd>
+            {lastMessageData.doors?.[route.gate.id] ? "扉を閉じる" : worldNames[exitOf(route.gate).world]+"への扉を開く"} <kbd>F</kbd>
         </button>
     );
-    return { navigation, prompt, city:route.city };
+    return { navigation, prompt, city:route.gate.world!==0 };
 }

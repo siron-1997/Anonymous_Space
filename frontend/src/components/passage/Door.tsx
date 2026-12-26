@@ -102,11 +102,11 @@ export function Door({gate}:{gate:Gate}) {
     const shut=useRef<RapierCollider>(null);
     const opened=useRef<RapierCollider>(null);
     useFrame(()=>{
-        const t=travel.progress;
+        const t=travel.progress[gate.id];
         hinge.current.rotation.y=angle*t*t*(3-2*t);
     });
     useBeforePhysicsStep(()=>{
-        const clear=travel.progress>=passable;
+        const clear=travel.progress[gate.id]>=passable;
         if (shut.current?.isEnabled()===clear) shut.current.setEnabled(!clear);
         if (opened.current?.isEnabled()===!clear) opened.current.setEnabled(clear);
     });
