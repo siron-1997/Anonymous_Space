@@ -1,6 +1,8 @@
 import { useContext, useEffect, useState, RefObject } from "react";
 import { VisitorContext } from "@/App";
-import { Control, positionOf, Screening, videoId } from "@/types/cinema";
+import { breeze, Effects } from "./effects";
+import LocalFilm from "./LocalFilm";
+import { isLocalVideo, Control, positionOf, Screening, videoId } from "@/types/cinema";
 import PlayerView from "./Player";
 import "./cinema.css";
 
@@ -28,6 +30,13 @@ function Time({ state }: { state: Screening }) {
 export default function Cinema({ walking, near, watching, display, surface, setWatching, setIsLocked }: Props) {
     const { lastMessageData, sendJsonMessage } = useContext(VisitorContext);
     const { cinema, busy, visitor_info } = lastMessageData;
+    const fx = useContext(Effects);
+    const [volume, setVolume] = useState(Math.round(fx.master * 100));
+    const [ambience, setAmbience] = useState(false);
+    useEffect(() => {
+        if (ambience) return breeze(fx);
+    }, [ambience, fx]);
+    const local = !!cinema && isLocalVideo(cinema.video);
     const [url, setUrl] = useState("");
     const [consent, setConsent] = useState<string>();
     const [feedback, setFeedback] = useState("");
@@ -70,24 +79,29 @@ export default function Cinema({ walking, near, watching, display, surface, setW
         setFeedback(sent ? "" : "送信できません。接続を確認してください。");
         return sent;
     }
+    function watch(video: string) {
+        if (isLocalVideo(video) && window.AudioContext) fx.startAudio();
+        setConsent(video);
+    }
     function submit(event: React.FormEvent) {
         event.preventDefault();
         const video = videoId(url);
         if (!video) {
-            setFeedback("YouTube の動画URL（https://www.youtube.com/watch?v=… または https://youtu.be/…）を入力してください。");
+            setFeedback("YouTube の動画URLか /media/名前.mp4・.webm（半角英数字、_、-）を入力してください。");
             return;
         }
         if (send({ action: "load", video })) {
             setUrl("");
             setNotice("");
-            setConsent(video);
+            watch(video);
         }
     }
 
     return <>
         {viewing && <div className="lake-viewport">
-            <div className="lake-surface" ref={surface}>
-                <PlayerView key={cinema.video} state={cinema} sync={sync} notify={setNotice} />
+            <div className="lake-surface" data-source={local ? "local" : "youtube"} ref={surface}>
+                {local ? <LocalFilm key={cinema.video} state={cinema} sync={sync} notify={setNotice} />
+                    : <PlayerView key={cinema.video} state={cinema} sync={sync} notify={setNotice} />}
             </div>
         </div>}
         {!watching && (!walking || canOpen) && (
@@ -103,12 +117,27 @@ export default function Cinema({ walking, near, watching, display, surface, setW
             </header>
             <div className="lake-screen" ref={display} />
             <div className="lake-desk">
+                <div className="lake-sound">
+                    <label>個人音量
+                        <input type="range" min="0" max="100" value={volume}
+                            onChange={e => {
+                                fx.master = e.target.valueAsNumber / 100;
+                                setVolume(e.target.valueAsNumber);
+                            }} />
+                        {volume}%
+                    </label>
+                    {window.AudioContext && <button type="button" aria-pressed={ambience}
+                        onClick={() => {
+                            if (!ambience) fx.startAudio();
+                            setAmbience(!ambience);
+                        }}>環境音 {ambience ? "ON" : "OFF"}</button>}
+                </div>
                 <div className="lake-topline">
                     <b><i className={cinema?.playing ? "live" : ""} />
                         {cinema ? cinema.playing ? "上映中" : "一時停止中" : "上映待ち"}
                     </b>
                     {cinema && <><Time state={cinema} /><code>{cinema.video}</code></>}
-                    {cinema && !viewing && <button className="lake-primary" onClick={() => setConsent(cinema.video)}>視聴する</button>}
+                    {cinema && !viewing && <button className="lake-primary" onClick={() => watch(cinema.video)}>視聴する</button>}
                     {viewing && <>
                         <button onClick={() => setSync(n => n + 1)}>同期</button>
                         <button onClick={() => setConsent(undefined)}>自分の視聴を終了</button>
@@ -125,13 +154,14 @@ export default function Cinema({ walking, near, watching, display, surface, setW
                     <button onClick={() => send({action:"clear"})}>上映終了</button>
                 </div>}
                 <form onSubmit={submit}>
-                    <input type="text" aria-label="YouTube URL" placeholder="YouTube のリンクを貼り付け" autoComplete="off"
+                    <input type="text" aria-label="YouTube URL または自前動画のパス" placeholder="YouTube URL または /media/movie.mp4" autoComplete="off"
                         maxLength={2048} value={url} onChange={e => { setUrl(e.target.value); setFeedback(""); }} />
                     <button type="submit" className="lake-primary">{cinema ? "動画を変更" : "上映する"}</button>
                 </form>
                 <div className="lake-note" role="status">
                     {feedback || notice || (viewing ? "映像内の操作は自分だけに反映されます。ずれたら「同期」を押してください。"
-                        : "上映・視聴を選ぶと YouTube に接続します。動画の変更は部屋全体に反映されます。")}
+                        : local ? "自前動画は映像の色と照明が連動します。動画の変更は全員に反映されます。"
+                        : "YouTube 動画の上映・視聴時は YouTube に接続します。動画の変更は全員に反映されます。")}
                 </div>
             </div>
         </section>}

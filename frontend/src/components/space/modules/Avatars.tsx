@@ -5,6 +5,7 @@ import { RapierRigidBody, RigidBody, useRapier } from "@react-three/rapier";
 import { Quaternion, Vector3 } from "three";
 import { VisitorContext } from "@/App";
 import { Pose, poseChanged, SendJsonMessage, Visitor } from "@/types/websocket";
+import { Effects } from "../../cinema/effects";
 import { makeProjection, placePlayer, screen, terminal } from "../../cinema/projection";
 
 type View = {
@@ -39,6 +40,8 @@ const Avatar = React.memo(function Avatar({ visitor }: { visitor: Visitor }) {
 
 const up = new Vector3(0, 1, 0);
 const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, setNear }: View & { send: SendJsonMessage }) {
+    const fx = useContext(Effects);
+    const nextAudio = useRef(0);
     const project = useMemo(makeProjection, []);
     const previousLook = useRef<Quaternion | null>(null);
     const near = useRef(false);
@@ -90,6 +93,17 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
         }
         const { direction, impulse, rotation } = motion;
         camera.getWorldDirection(direction);
+        const now = performance.now();
+        if (now >= nextAudio.current) {
+            nextAudio.current = now + 80;
+            const eye = { x: p.x, y: p.y + 0.35, z: p.z };
+            const dx = screen.x-eye.x, dy = screen.y-eye.y, dz = screen.z-eye.z;
+            const d = Math.hypot(dx,dy,dz);
+            const blocked = d > 0.5 && !!surface.current && !!world.castRay(
+                new rapier.Ray(eye, { x: dx/d, y: dy/d, z: dz/d }), d-0.3,
+                true, undefined, undefined, undefined, body);
+            fx.update(eye.x, eye.y, eye.z, Math.atan2(-direction.x, -direction.z), blocked);
+        }
         const angle = Math.atan2(direction.x, direction.z) - Math.PI / 2;
         rotation.setFromAxisAngle(up, angle);
         body.setRotation(rotation, true);
@@ -97,7 +111,6 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
         impulse.set(Number(forward) - Number(backward), 0, Number(rightward) - Number(leftward));
         if (active) body.applyImpulse(impulse.multiplyScalar(0.2 * delta).applyQuaternion(rotation), true);
 
-        const now = performance.now();
         if (now < next.current) return;
         next.current = now + 100;
         const { x, y, z, w } = rotation;

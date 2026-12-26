@@ -1,9 +1,10 @@
 import { useContext } from "react";
 import { VisitorContext } from "@/App";
-import { useTexture } from "@react-three/drei";
+import { Float, Html, useTexture } from "@react-three/drei";
 import { CuboidCollider, RigidBody } from "@react-three/rapier";
 import { SRGBColorSpace } from "three";
 import type { TimePoint } from "@/types/weather";
+import { isLocalVideo } from "@/types/cinema";
 import { ScreenLight } from "./ScreenLight";
 import { screen, terminal } from "./projection";
 
@@ -24,6 +25,14 @@ export function StageScreen({ timePoint }: { timePoint: TimePoint }) {
     const light = showing ? "#ffb473" : "#68f1db";
     return <>
         <ScreenLight timePoint={timePoint} playing={showing?.playing} />
+        {(!showing || !isLocalVideo(showing.video)) &&
+            <group position={[screen.x, screen.y + 1.32, screen.z]}>
+                <Float speed={1.7} rotationIntensity={0} floatIntensity={0.12}>
+                    <Html center distanceFactor={6.3} zIndexRange={[3, 1]} style={{pointerEvents:"none"}}>
+                        <div className="lake-light-note">YouTube などの外部動画は、映像の色を照明に反映できません</div>
+                    </Html>
+                </Float>
+            </group>}
         <group position={[screen.x, screen.y, screen.z]} scale={scale}>
             <Panel at={[0, 0, -0.16]} size={[10, 5.8, 0.28]} color="#111423" />
             <Panel at={[0, 0, -0.025]} size={[9.66, 5.46, 0.04]} color="#67738a" />

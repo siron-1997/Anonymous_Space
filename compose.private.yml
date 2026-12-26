@@ -1,6 +1,7 @@
 services:
   frontend:
     volumes:
+      - ./frontend/public/media:/usr/share/nginx/html/media:ro
       - type: bind
         source: ./nginx/private.conf
         target: /etc/nginx/private/access.conf

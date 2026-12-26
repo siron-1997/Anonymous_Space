@@ -1,3 +1,13 @@
+.lake-light-note {
+  color: #ecfcff;
+  font: 600 15px/1.5 system-ui, sans-serif;
+  white-space: nowrap;
+  text-shadow: 0 1px 4px #000, 0 0 9px #72daef;
+  background: rgba(15, 25, 46, .67);
+  border-radius: 20px;
+  padding: 4px 14px;
+  user-select: none;
+}
 .lake-open, .lake-view button {
   color: #f0f6ff;
   font: 600 14px/1.4 system-ui, sans-serif;
@@ -55,7 +65,7 @@
 .lake-view header span { margin-right: auto; color: #d0d6e8; }
 .lake-screen {
   flex: none;
-  width: min(90vw, 1100px, max(356px, calc((100dvh - 354px) * 16 / 9)));
+  width: min(90vw, 1100px, max(356px, calc((100dvh - 410px) * 16 / 9)));
   aspect-ratio: 16/9;
   min-height: 200px;
   min-width: 200px;
@@ -76,7 +86,7 @@
   pointer-events: auto;
   will-change: transform;
 }
-.lake-player, .lake-player iframe {
+.lake-player, .lake-player video, .lake-player iframe {
   width: 100%;
   height: 100%;
   display: block;
@@ -100,7 +110,7 @@
 .lake-topline code, .lake-controls span { font-size: 12px; color: #acb6cd; }
 .lake-time { font-variant-numeric: tabular-nums; color: #a5ffec; margin: 0 6px; }
 .lake-controls button { flex: auto; padding: 8px 10px; font-size: 13px; }
-.lake-view input {
+.lake-view input[type="text"] {
   flex: 1;
   min-width: 0;
   border: 1px solid #444d69;
@@ -110,6 +120,19 @@
   padding: 11px;
   font-size: 15px;
 }
+.lake-sound, .lake-sound label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: #d4dff8;
+  font-variant-numeric: tabular-nums;
+}
+.lake-sound { justify-content: space-between; margin-bottom: 10px; }
+.lake-sound input { width: min(24vw, 170px); accent-color: #89edda; }
+.lake-sound button { padding: 5px 10px; font-size: 12px; }
+.lake-sound button[aria-pressed="true"] { color: #8bf4de; border-color: currentColor; }
+.lake-topline code { overflow-wrap: anywhere; }
 .lake-view input::placeholder { color: #a1abc3; }
 .lake-open:hover, .lake-view button:hover { background: #384462; border-color: #9fffea; }
 .lake-view :focus-visible, .lake-open:focus-visible { outline: 2px solid #92ecdd; outline-offset: 2px; }
@@ -121,5 +144,5 @@
   .lake-view header span, .lake-controls span { display: none; }
   .lake-desk { padding: 13px; }
   .lake-view button { padding: 8px; font-size: 12px; }
-  .lake-view input { font-size: 13px; }
+  .lake-view input[type="text"] { font-size: 13px; }
 }

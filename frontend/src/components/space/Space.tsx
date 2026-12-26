@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useMemo, useEffect, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { ReinhardToneMapping } from "three";
+import { CinemaEffects, Effects } from "../cinema/effects";
 import Cinema from "../cinema/Cinema";
 import Experience from "./Experience";
 import { getBackgroundColor } from "@/utils/environments";
@@ -15,6 +16,8 @@ type Props = {
 };
 
 function Space({ setIsLocked, isLocked, watching, setWatching }: Props) {
+    const fx = useMemo(() => new CinemaEffects(), []);
+    useEffect(() => () => { void fx.audio?.close(); }, [fx]);
     const surface = useRef<HTMLDivElement>(null);
     const display = useRef<HTMLDivElement>(null);
     const [near, setNear] = useState(false);
@@ -57,7 +60,7 @@ function Space({ setIsLocked, isLocked, watching, setWatching }: Props) {
 
     const timePoint = timeOfDay(now, weather.sys);
     return (
-        <>
+        <Effects.Provider value={fx}>
             <Cinema near={near} walking={isLocked} watching={watching} display={display} surface={surface}
                 setWatching={setWatching} setIsLocked={setIsLocked} />
             {!watching && !isLocked && <aside className="weather-choice">
@@ -84,7 +87,7 @@ function Space({ setIsLocked, isLocked, watching, setWatching }: Props) {
                     <Experience display={display} surface={surface} setNear={setNear} watching={watching} active={isLocked} weatherData={weather} timePoint={timePoint} setIsLocked={setIsLocked} />
                 </Canvas>
             </div>
-        </>
+        </Effects.Provider>
     );
 }
 

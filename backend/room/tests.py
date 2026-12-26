@@ -28,6 +28,12 @@ class RoomTests(SimpleTestCase):
     def test_screen_validation_and_clock(self):
         load = dict(type="cinema", action="load", revision=None, video="123456789_-")
         validate(load)
+        validate(dict(load, video="/media/lake_01.mp4"))
+        validate(dict(load, video="/media/test.webm"))
+        for invalid in ("/media/../file.mp4", "/media/a.js", "/media/a.mp4?token=x",
+                        "//example.org/video.mp4", "/media/a/b.webm", "file:///a.mp4"):
+            with self.assertRaises(ValueError):
+                validate(dict(load, video=invalid))
         for bad in [dict(load, video="https://example.org"), dict(load, video="x"*12),
                     dict(load, revision=42), dict(load, url="anything"),
                     dict(load, action="play"), dict(load, action="unknown")]:

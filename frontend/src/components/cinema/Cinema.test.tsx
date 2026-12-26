@@ -35,7 +35,7 @@ test("first submission retains consent until the room acknowledges the load", ()
             display={display} surface={surface} />
     </VisitorContext.Provider>;
     const {rerender} = render(view(false));
-    fireEvent.change(screen.getByLabelText("YouTube URL"), {target:{value:`https://youtu.be/${video}`}});
+    fireEvent.change(screen.getByLabelText(/YouTube URL/), {target:{value:`https://youtu.be/${video}`}});
     fireEvent.click(screen.getByText("上映する"));
     expect(screen.queryByText("official player")).toBeNull();
     rerender(view(true));
@@ -111,7 +111,7 @@ test("watching requires opt-in, and only a video ID goes to the room", () => {
     expect(screen.getByText("official player")).toBeVisible();
     fireEvent.click(screen.getByText("一時停止"));
     expect(send).toHaveBeenLastCalledWith({type:"cinema",action:"pause",revision:clock.revision});
-    const input = screen.getByLabelText("YouTube URL");
+    const input = screen.getByLabelText(/YouTube URL/);
     fireEvent.change(input, {target:{value:"https://invalid.example/"}});
     fireEvent.click(screen.getByText("動画を変更"));
     expect(send).toHaveBeenCalledTimes(1);

@@ -8,6 +8,7 @@ from redis.exceptions import WatchError
 
 MAX_TIME = 86400
 SCREEN_TTL = 6 * 3600
+SOURCE = re.compile(r"[A-Za-z0-9_-]{11}|/media/[A-Za-z0-9_-]{1,80}\.(?:mp4|webm)")
 
 
 def validate(command):
@@ -20,7 +21,7 @@ def validate(command):
     if action == "load":
         fields.add("video")
         video = command.get("video")
-        if not isinstance(video, str) or not re.fullmatch("[A-Za-z0-9_-]{11}", video):
+        if not isinstance(video, str) or not SOURCE.fullmatch(video):
             raise ValueError
     elif action == "seek":
         fields.add("position")

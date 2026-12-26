@@ -1,7 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { positionOf, Screening } from "@/types/cinema";
 
+import { Effects } from "./effects";
+
 type Player = {
+    setVolume(value: number): void;
     seekTo(seconds: number, allowSeekAhead: boolean): void;
     playVideo(): void;
     pauseVideo(): void;
@@ -49,17 +52,21 @@ function api() {
 type Props = { state: Screening; sync: number; notify: (text: string) => void };
 
 export default function PlayerView({ state, sync, notify }: Props) {
+    const fx = useContext(Effects);
     const container = useRef<HTMLDivElement>(null);
     const current = useRef<Player | null>(null);
     const [ready, setReady] = useState(0);
-    const [visible, setVisible] = useState(false);
+    const [presented, setPresented] = useState(false);
     const { video } = state;
 
     useLayoutEffect(() => {
         const element = container.current!;
         const observer = new IntersectionObserver(([entry]) => {
-            if (!entry.isIntersecting) setVisible(false);
-            else if (entry.intersectionRatio > 0.5) setVisible(true);
+            if (entry.intersectionRatio > 0.5) {
+                // Gate the first playback only. A camera movement is not a room command.
+                observer.disconnect();
+                setPresented(true);
+            }
         }, { threshold: [0, 0.51] });
         observer.observe(element);
         let disposed = false;
@@ -84,6 +91,7 @@ export default function PlayerView({ state, sync, notify }: Props) {
                     clearTimeout(timeout);
                     notify("");
                     current.current = event.target;
+                    event.target.setVolume(Math.round(100 * fx.master * fx.attenuation));
                     setReady(n => n + 1);
                 },
                 onAutoplayBlocked() {
@@ -112,23 +120,33 @@ export default function PlayerView({ state, sync, notify }: Props) {
             try { instance?.destroy(); } catch { /* The SDK may have removed the frame already. */ }
             element.replaceChildren();
         };
-    }, [video, notify]);
+    }, [video, notify, fx]);
 
     useEffect(() => {
         const player = current.current;
-        if (!player || !container.current?.querySelector("iframe")?.isConnected) return;
-        try {
-            if (!visible) {
-                player.pauseVideo();
-                return;
+        if (!player) return;
+        let previous = Math.round(100 * fx.master * fx.attenuation);
+        const timer = window.setInterval(() => {
+            const volume = Math.round(100 * fx.master * fx.attenuation);
+            if (volume !== previous && current.current === player) {
+                player.setVolume(volume);
+                previous = volume;
             }
+        }, 100);
+        return () => clearInterval(timer);
+    }, [ready, fx]);
+
+    useEffect(() => {
+        const player = current.current;
+        if (!presented || !player || !container.current?.querySelector("iframe")?.isConnected) return;
+        try {
             player.seekTo(positionOf(state), true);
             if (state.playing) player.playVideo();
             else player.pauseVideo();
         } catch {
             notify("接続できません。「自分の視聴を終了」を押して再度視聴してください。");
         }
-    }, [ready, visible, state, sync, notify]);
+    }, [ready, presented, state, sync, notify]);
 
     return <div className="lake-player" ref={container} />;
 }

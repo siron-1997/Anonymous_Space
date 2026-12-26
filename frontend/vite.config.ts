@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
-import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { cpSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const decoders = new Map(['draco_decoder.js', 'draco_decoder.wasm', 'draco_wasm_wrapper.js']
@@ -10,7 +11,20 @@ const decoders = new Map(['draco_decoder.js', 'draco_decoder.wasm', 'draco_wasm_
 
 const target = process.env.BACKEND_URL || 'http://127.0.0.1:8000';
 export default defineConfig({
+  // Private films are served by the host at runtime, never bundled for distribution.
+  build: { copyPublicDir: false },
   plugins: [{
+    name: 'public-assets-except-media',
+    apply: 'build',
+    writeBundle({ dir }) {
+      if (!dir) return;
+      const assets = fileURLToPath(new URL('./public', import.meta.url));
+      cpSync(assets, dir, {
+        recursive: true,
+        filter: path => path !== join(assets, 'media'),
+      });
+    },
+  }, {
     name: 'local-draco',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
