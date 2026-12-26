@@ -15,6 +15,7 @@ import {
     SunLight,
     WeatherEnvironment
 } from "./modules";
+import { DisplayedAvatars } from "./modules/Avatars";
 import { Passage } from "../passage/Passage";
 import { StageScreen } from "../cinema/StageScreen";
 import { TimePoint } from "@/types/weather";
@@ -34,7 +35,7 @@ type Props = {
 const Experience: React.FC<Props> = ({ city, weatherData, timePoint, setIsLocked, active, display, surface, setNear, watching }) => {
 
     return (
-        <>
+        <DisplayedAvatars>
             {/* 物理演算 */}
             <Physics debug={false}>
                 {/* 薄曇、散在雲、切雲、厚雲のとき追加。曇り度によって透明度を制御 */}
@@ -64,7 +65,7 @@ const Experience: React.FC<Props> = ({ city, weatherData, timePoint, setIsLocked
             </Physics>
             {/* コントローラー */}
             {!watching && <Controls active={active} setActive={setIsLocked} />}
-        </>
+        </DisplayedAvatars>
     );
 }
 

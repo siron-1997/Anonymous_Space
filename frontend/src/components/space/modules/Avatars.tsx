@@ -8,6 +8,7 @@ import { Position, Pose, poseChanged, SendJsonMessage, Visitor } from "@/types/w
 import { Effects } from "../../cinema/effects";
 import { Navigation } from "../../passage/Navigation";
 import { advanceDoor, crossed, gateOf, guideStep, height, lakeGate, passable, reach, through, turnThrough, worldOf } from "../../passage/travel";
+import { createRemoteMotion } from "./remoteMotion";
 import { walkingVelocity } from "./walking";
 import { frameScreen, makeProjection, placePlayer, screen, sightVolume, terminal } from "../../cinema/projection";
 
@@ -21,6 +22,13 @@ type View = {
 export default function Avatars(view: View) {
     const { lastMessageData, sendJsonMessage } = useContext(VisitorContext);
     return <MyAvatar key={lastMessageData.my_id} send={sendJsonMessage} {...view} />;
+}
+
+// Cinema visibility and avatar rendering must use the same displayed position.
+const AvatarPositions = React.createContext(new Map<string, Vector3>());
+export function DisplayedAvatars({children}: React.PropsWithChildren) {
+    const positions = useMemo(() => new Map<string, Vector3>(), []);
+    return <AvatarPositions.Provider value={positions}>{children}</AvatarPositions.Provider>;
 }
 
 export function OtherAvatars({ world }: { world:number }) {
@@ -39,10 +47,24 @@ function visibleAvatar(eye: Position, p: Position) {
 
 const Avatar = React.memo(function Avatar({ visitor }: { visitor: Visitor }) {
     const { scene } = useGLTF("/models/gltf/ghost_other.glb");
-    const { position: p, quaternion: q } = visitor;
+    const positions = useContext(AvatarPositions);
+    const motion = useMemo(createRemoteMotion, []);
     const avatar = useRef<Group>(null);
     const label = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        positions.set(visitor.id, avatar.current!.position);
+        return () => { positions.delete(visitor.id); };
+    }, [positions, visitor.id]);
+    useLayoutEffect(() => {
+        motion.receive(visitor, performance.now());
+    }, [visitor, motion]);
+    // Update before the cinema occlusion test, name tags and portal passes.
+    useFrame(() => {
+        const group = avatar.current!;
+        motion.sample(performance.now(), group.position, group.quaternion);
+    }, -1);
     useFrame(({ camera }) => {
+        const p = avatar.current!.position;
         // Several visitors can spawn at the same point. Don't put the camera inside a ghost.
         const visible = visibleAvatar(camera.position, p);
         if (avatar.current && avatar.current.visible !== visible) {
@@ -52,12 +74,12 @@ const Avatar = React.memo(function Avatar({ visitor }: { visitor: Visitor }) {
             visible && worldOf(camera.position) === worldOf(p) ? "visible" : "hidden";
     });
     return (
-        <group ref={avatar} name={visitor.id} position={[p.x, p.y, p.z]}>
+        <group ref={avatar} name={visitor.id}>
             <Html ref={label} position={[0, 0.5, 0]} center className="d-flex gap-1 fs-4 fw-bolder">
                 <span className="text-primary">ID:</span>
                 <span className="text-success">{visitor.id.slice(0, 8)}</span>
             </Html>
-            <Clone object={scene} scale={0.1} quaternion={[q.x, q.y, q.z, q.w]} />
+            <Clone object={scene} scale={0.1} />
         </group>
     );
 });
@@ -67,6 +89,7 @@ const up = new Vector3(0, 1, 0);
 const origin = new Vector3();
 const identity = new Quaternion();
 const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, setNear }: View & { send: SendJsonMessage }) {
+    const positions = useContext(AvatarPositions);
     const fx = useContext(Effects);
     const travel = useContext(Navigation);
     const route = useRef({ gate:lakeGate, near:false });
@@ -183,9 +206,11 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
                 if (world.intersectionWithShape(origin, identity, volume,
                     undefined, undefined, undefined, body)) return true;
                 // Other visitors are rendered without physics bodies.
-                return room.visitor_info.some(({id, position: p}) =>
-                    id !== room.my_id && visibleAvatar(camera.position, p) &&
-                    volume.intersectsShape(origin, identity, ghost, {x:p.x, y:p.y+0.13, z:p.z}, identity));
+                return room.visitor_info.some(visitor => {
+                    const p = positions.get(visitor.id) ?? visitor.position;
+                    return visitor.id !== room.my_id && visibleAvatar(camera.position, p) &&
+                        volume.intersectsShape(origin, identity, ghost, {x:p.x, y:p.y+0.13, z:p.z}, identity);
+                });
             });
         }
         const { direction, rotation } = motion;
