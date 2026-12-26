@@ -5,13 +5,20 @@ import { RapierRigidBody, RigidBody, useRapier } from "@react-three/rapier";
 import { Quaternion, Vector3 } from "three";
 import { VisitorContext } from "@/App";
 import { Pose, poseChanged, SendJsonMessage, Visitor } from "@/types/websocket";
+import { screen, terminal } from "../../cinema/StageScreen";
 
-export default function Avatars({ active }: { active: boolean }) {
+type View = {
+    active: boolean;
+    display: React.RefObject<HTMLDivElement | null>;
+    setNear: (value: boolean) => void;
+};
+
+export default function Avatars(view: View) {
     const { lastMessageData, sendJsonMessage } = useContext(VisitorContext);
     return <>{lastMessageData.visitor_info.map(visitor =>
         visitor.id === lastMessageData.my_id
-            ? <MyAvatar key={visitor.id} send={sendJsonMessage} active={active} />
-            : <Avatar key={visitor.id} visitor={visitor} />
+            ? <MyAvatar key={visitor.id} send={sendJsonMessage} {...view} />
+            : <React.Suspense key={visitor.id} fallback={null}><Avatar visitor={visitor} /></React.Suspense>
     )}</>;
 }
 
@@ -30,7 +37,9 @@ const Avatar = React.memo(function Avatar({ visitor }: { visitor: Visitor }) {
 });
 
 const up = new Vector3(0, 1, 0);
-const MyAvatar = React.memo(function MyAvatar({ send, active }: { send: SendJsonMessage; active: boolean }) {
+const MyAvatar = React.memo(function MyAvatar({ send, active, display, setNear }: View & { send: SendJsonMessage }) {
+    const previousLook = useRef<Quaternion | null>(null);
+    const near = useRef(false);
     const bodyRef = useRef<RapierRigidBody>(null);
     const { scene } = useGLTF("/models/gltf/ghost_me.glb");
     const [subscribe, keys] = useKeyboardControls();
@@ -50,11 +59,30 @@ const MyAvatar = React.memo(function MyAvatar({ send, active }: { send: SendJson
         }
     }), [active, subscribe, rapier, world]);
 
-    useFrame(({ camera }, delta) => {
+    useFrame(({ camera, size }, delta) => {
         const body = bodyRef.current;
         if (!body) return;
         const p = body.translation();
-        camera.position.set(p.x, p.y + 0.35, p.z - 0.15);
+        const nearby = Math.hypot(p.x - terminal.x, p.z - terminal.z) <= 3;
+        if (nearby !== near.current) {
+            near.current = nearby;
+            setNear(nearby);
+        }
+        const target = display.current;
+        if (target && "fov" in camera) {
+            // Match the physical 3D screen to the unobstructed, native iframe viewport.
+            previousLook.current ??= camera.quaternion.clone();
+            const rect = target.getBoundingClientRect();
+            const scale = screen.width / Math.max(1, rect.width);
+            const distance = size.height * scale / (2 * Math.tan(camera.fov * Math.PI / 360));
+            camera.quaternion.identity();
+            camera.position.set(screen.x + (size.width/2 - rect.left - rect.width/2) * scale,
+                screen.y + (rect.top + rect.height/2 - size.height/2) * scale, screen.z + distance);
+        } else {
+            if (previousLook.current) camera.quaternion.copy(previousLook.current);
+            previousLook.current = null;
+            camera.position.set(p.x, p.y + 0.35, p.z - 0.15);
+        }
         const { direction, impulse, rotation } = motion;
         camera.getWorldDirection(direction);
         const angle = Math.atan2(direction.x, direction.z) - Math.PI / 2;

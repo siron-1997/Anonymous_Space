@@ -13,6 +13,7 @@ export const VisitorContext = React.createContext<Context>({
 
 export default function App() {
   const [isLocked, setIsLocked] = useState(false);
+  const [watching, setWatching] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const [room, setRoom] = useState<LastMessage | null>(null);
@@ -36,6 +37,7 @@ export default function App() {
       ws.close();
       setRoom(null);
       setIsLocked(false);
+      setWatching(false);
       setFailed(true);
     }
     ws.onmessage = event => {
@@ -57,13 +59,13 @@ export default function App() {
   return (
     <div className="App">
       <Suspense fallback={<Loading />}>
-        <Layout isLocked={isLocked}>
+        <Layout isLocked={isLocked || watching}>
           {room ? (
             <VisitorContext.Provider value={{ lastMessageData: room, sendJsonMessage }}>
-              <Space isLocked={isLocked} setIsLocked={setIsLocked} />
+              <Space isLocked={isLocked} setIsLocked={setIsLocked} watching={watching} setWatching={setWatching} />
               <Interface isLocked={isLocked} />
-              <SessionStatus isLocked={isLocked} />
-              <PointerLockCard isLocked={isLocked} />
+              {!watching && <SessionStatus isLocked={isLocked} />}
+              <PointerLockCard isLocked={isLocked || watching} />
             </VisitorContext.Provider>
           ) : (
             <div className="vh-100 d-flex flex-column justify-content-center align-items-center bg-dark text-white">

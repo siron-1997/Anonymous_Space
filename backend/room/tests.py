@@ -11,6 +11,7 @@ from django.test import Client, SimpleTestCase, override_settings
 from redis.asyncio import Redis
 
 from config.asgi import application
+from room.cinema import at_time, validate
 from room.consumers import Room, SPAWN, parse_pose
 
 
@@ -23,6 +24,21 @@ class RoomTests(SimpleTestCase):
                       json.dumps(dict(SPAWN, quaternion=dict(x=0, y=0, z=0, w=0)))]:
             with self.assertRaises(ValueError):
                 parse_pose(value)
+
+    def test_screen_validation_and_clock(self):
+        load = dict(type="cinema", action="load", revision=None, video="123456789_-")
+        validate(load)
+        for bad in [dict(load, video="https://example.org"), dict(load, video="x"*12),
+                    dict(load, revision=42), dict(load, url="anything"),
+                    dict(load, action="play"), dict(load, action="unknown")]:
+            with self.assertRaises(ValueError):
+                validate(bad)
+        for position in (True, -1, 86401, float("nan"), "60"):
+            with self.assertRaises(ValueError):
+                validate(dict(type="cinema", action="seek", revision=None, position=position))
+        state = dict(video=load["video"], playing=True, at=100, position=3, revision="x")
+        self.assertEqual(at_time(state, 120)["position"], 23)
+        self.assertEqual(at_time(dict(state, playing=False), 120)["position"], 3)
 
     async def test_origin(self):
         for headers in ([], [(b"origin", b"https://other.invalid")]):
@@ -41,7 +57,7 @@ class RoomTests(SimpleTestCase):
         a, b = Room(db, key), Room(db, key)
         clients = []
 
-        async def join(store):
+        async def join(store, expected_video=None):
             # Two independent worker caches, one shared Redis hash.
             with patch("room.consumers.room", store):
                 ws = WebsocketCommunicator(application, "/ws", headers=[
@@ -51,6 +67,7 @@ class RoomTests(SimpleTestCase):
                 first = await ws.receive_json_from()
                 self.assertEqual(first["type"], "snapshot")
                 self.assertNotIn("channel_name", str(first))
+                self.assertEqual((first["cinema"] or {}).get("video"), expected_video)
                 return ws, first["my_id"]
 
         async def until(ws, predicate):
@@ -72,10 +89,40 @@ class RoomTests(SimpleTestCase):
             for ws in (first, third):
                 await until(ws, lambda m: any(v["id"] == second_id and v["position"]["x"] == 3
                                               for v in m["changed"]))
+            async def screen(ws):
+                return (await until(ws, lambda m: m["type"] == "cinema"))["cinema"]
+
+            load = dict(type="cinema", action="load", video="123456789_-", revision=None)
+            await first.send_json_to(load)
+            playing = await screen(second)
+            self.assertTrue(playing["playing"])
+            self.assertGreater(await db.ttl(a.screen_key), 0)
+            await screen(third)
+            await screen(first)
+            await second.send_json_to(dict(type="cinema", action="pause", revision=playing["revision"]))
+            paused = await screen(third)
+            self.assertFalse(paused["playing"])
+            await screen(first)
+            await third.send_json_to(dict(type="cinema", action="seek", position=42,
+                                          revision=paused["revision"]))
+            sought = await screen(first)
+            self.assertEqual(sought["position"], 42)
+            fourth, _ = await join(b, load["video"])
+            await fourth.send_json_to(dict(type="cinema", action="play", revision=sought["revision"]))
+            resumed = await screen(first)
+            self.assertTrue(resumed["playing"])
+            self.assertGreaterEqual(resumed["position"], 42)
+            await asyncio.sleep(0.26)
+            await first.send_json_to(dict(type="cinema", action="clear", revision=paused["revision"]))
+            await until(first, lambda m: m["type"] == "cinema_busy")
+            await second.send_json_to(dict(type="cinema", action="clear", revision=resumed["revision"]))
+            self.assertIsNone(await screen(first))
+            await fourth.disconnect()
+            clients.remove(fourth)
             await second.disconnect()
             clients.remove(second)
             for ws in (first, third):
-                await until(ws, lambda m: second_id in m["left"])
+                await until(ws, lambda m: second_id in m.get("left", []))
             self.assertEqual(await db.hlen(key), 2)
             await a.put("expired", SPAWN)
             self.assertGreater((await db.httl(key, "expired"))[0], 0)
@@ -83,12 +130,12 @@ class RoomTests(SimpleTestCase):
             self.assertNotIn("expired", await b.read(True))
             await first.send_json_to({})
             self.assertEqual((await first.receive_output())["type"], "websocket.close")
-            await until(third, lambda m: first_id in m["left"])
+            await until(third, lambda m: first_id in m.get("left", []))
         finally:
             for ws in clients:
                 await ws.disconnect()
             remaining = await db.hlen(key)
-            await db.delete(key)
+            await db.delete(key, a.screen_key)
             await db.aclose()
         self.assertEqual(remaining, 0)
 

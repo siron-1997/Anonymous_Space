@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="864" viewBox="0 0 1536 864">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#090e26"/><stop offset=".47" stop-color="#303062"/>
+      <stop offset=".78" stop-color="#ba638c"/><stop offset="1" stop-color="#ffc695"/>
+    </linearGradient>
+    <linearGradient id="lake" x2="0" y2="1">
+      <stop stop-color="#53668e"/><stop offset="1" stop-color="#0b1a30"/>
+    </linearGradient>
+    <path id="star" d="M0 -10 L2 -2 10 0 2 2 0 10 -2 2 -10 0 -2 -2Z" fill="#ffffea"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H1536V864H0Z"/>
+  <circle cx="768" cy="634" r="164" fill="#ffc08a"/>
+  <circle cx="768" cy="634" r="184" stroke="#ffbb9a" fill="none" opacity=".42" stroke-width="2"/>
+  <g fill="#fff2d9">
+    <circle cx="178" cy="187" r="3"/><circle cx="268" cy="272" r="2"/><circle cx="68" cy="462" r="3"/>
+    <circle cx="528" cy="76" r="3"/><circle cx="1084" cy="192" r="2"/><circle cx="844" cy="78" r="2"/>
+    <circle cx="1120" cy="442" r="3"/><circle cx="1284" cy="238" r="3"/><circle cx="1365" cy="115" r="3"/>
+    <circle cx="1220" cy="508" r="2"/><circle cx="349" cy="420" r="3"/><circle cx="1460" cy="392" r="2"/>
+  </g>
+  <use href="#star" x="236" y="356"/><use href="#star" x="405" y="138"/>
+  <use href="#star" x="1290" y="422"/><use href="#star" x="1201" y="96"/>
+  <path fill="#493665" d="M0 460L160 535 298 424 546 559 637 545 768 622 990 520 1090 552 1340 398 1536 482 V680H0Z"/>
+  <path fill="#292746" d="M0 424L358 574 451 560 680 648H835L1230 516 1300 524 1536 405V680H0Z"/>
+  <path fill="url(#lake)" d="M0 640H1536V864H0Z"/>
+  <path stroke="#ffd1a3" stroke-width="6" stroke-linecap="round" d="M650 645H873M712 663H838M654 674H763M727 689H801M751 710H828M712 733H775M755 757H791M736 794H771"/>
+  <path fill="#10152c" d="M0 530L285 651 443 678 216 709 580 864H0ZM1536 486L1245 632 1060 691 1320 722 970 864H1536Z"/>
+  <g font-family="sans-serif" text-anchor="middle" fill="#fff8e8">
+    <text x="774" y="195" font-size="32" letter-spacing="12">A N O N Y M O U S   S P A C E</text>
+    <text x="768" y="358" font-weight="bold" font-size="141" letter-spacing="5">Lake Cinema</text>
+    <text x="772" y="435" font-size="30" letter-spacing="10" fill="#9effeb">SCREEN  01</text>
+  </g>
+</svg>

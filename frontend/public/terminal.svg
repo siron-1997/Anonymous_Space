@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="670" height="340">
+  <rect width="670" height="340" fill="#132638"/>
+  <path d="M297 58L297 162 393 110Z" fill="#84fce2"/>
+  <g font-family="sans-serif" text-anchor="middle">
+    <text x="335" y="245" fill="white" font-weight="bold" font-size="64">Lake Cinema</text>
+    <text x="335" y="300" fill="#84fce2" font-size="27" letter-spacing="8">URL INPUT</text>
+  </g>
+</svg>

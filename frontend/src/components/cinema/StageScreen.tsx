@@ -1,0 +1,57 @@
+import { useContext } from "react";
+import { VisitorContext } from "@/App";
+import { useTexture } from "@react-three/drei";
+import { CuboidCollider, RigidBody } from "@react-three/rapier";
+import { SRGBColorSpace } from "three";
+
+const scale = 0.4;
+export const screen = { width: 9.6 * scale, x: -1.12, y: 1.46, z: 3.9 };
+export const terminal = { x: 0.91, z: 7.7 };
+
+type Triple = [number, number, number];
+function Panel({ at, size, color }: { at: Triple; size: Triple; color: string }) {
+    return <mesh position={at}>
+        <boxGeometry args={size} />
+        <meshBasicMaterial color={color} toneMapped={false} />
+    </mesh>;
+}
+
+export function StageScreen() {
+    const showing = useContext(VisitorContext).lastMessageData.cinema;
+    const [poster, consoleFace] = useTexture(["/cinema.svg", "/terminal.svg"]);
+    poster.colorSpace = consoleFace.colorSpace = SRGBColorSpace;
+    const light = showing ? "#ffb473" : "#68f1db";
+    return <>
+        <group position={[screen.x, screen.y, screen.z]} scale={scale}>
+            <Panel at={[0, 0, -0.16]} size={[10, 5.8, 0.28]} color="#111423" />
+            <Panel at={[0, 0, -0.025]} size={[9.66, 5.46, 0.04]} color="#67738a" />
+            <mesh>
+                <planeGeometry args={[9.6, 5.4]} />
+                <meshBasicMaterial map={poster} toneMapped={false} />
+            </mesh>
+            {[-1, 1].map(side => <group key={side}>
+                <Panel at={[side*4.42, -3.32, -0.14]} size={[0.22, 2, 0.24]} color="#25243b" />
+                <Panel at={[side*4.91, 0, -0.01]} size={[0.035, 4.9, 0.05]} color={light} />
+                <Panel at={[side*4.42, -3.24, 0]} size={[0.12, 0.46, 0.04]} color={light} />
+            </group>)}
+            <Panel at={[0, -2.82, 0]} size={[1.2, 0.045, 0.04]} color={light} />
+        </group>
+        <RigidBody type="fixed" colliders={false}>
+            <CuboidCollider position={[screen.x, screen.y, screen.z - 0.07]} args={[5 * scale, 2.9 * scale, 0.065]} />
+            <CuboidCollider position={[terminal.x, 0.25, terminal.z]} args={[0.26, 0.26, 0.18]} />
+        </RigidBody>
+        <group position={[terminal.x, 0, terminal.z]} rotation={[0, -0.42, 0]} scale={0.78}>
+            <Panel at={[0, 0.04, 0]} size={[0.55, 0.08, 0.42]} color="#141828" />
+            <Panel at={[0, 0.225, 0]} size={[0.28, 0.34, 0.14]} color="#2d3446" />
+            <Panel at={[0, 0.215, 0.075]} size={[0.025, 0.24, 0.01]} color={light} />
+            <group position={[0, 0.56, 0]} rotation={[-0.25, 0, 0]}>
+                <Panel at={[0, 0, 0]} size={[0.72, 0.39, 0.12]} color="#0d1322" />
+                <Panel at={[0, 0, 0.061]} size={[0.68, 0.35, 0.005]} color={light} />
+                <mesh position={[0, 0, 0.066]}>
+                    <planeGeometry args={[0.67, 0.34]} />
+                    <meshBasicMaterial map={consoleFace} toneMapped={false} />
+                </mesh>
+            </group>
+        </group>
+    </>;
+}

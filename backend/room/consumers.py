@@ -11,6 +11,8 @@ from django.conf import settings
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
+from .cinema import at_time, update_screen
+
 log = logging.getLogger(__name__)
 INTERVAL = 0.1
 LEASE = 30
@@ -20,10 +22,17 @@ SPAWN = {
 }
 
 
-def parse_pose(text):
+def parse_message(text):
     if not text or len(text.encode("utf-8")) > 512:
         raise ValueError
-    pose = json.loads(text)
+    return json.loads(text)
+
+
+def parse_pose(text):
+    return validate_pose(parse_message(text))
+
+
+def validate_pose(pose):
     if not isinstance(pose, dict) or pose.keys() != {"position", "quaternion"}:
         raise ValueError
     for name, axes, limit in (("position", "xyz", 500), ("quaternion", "xyzw", 1)):
@@ -46,6 +55,8 @@ class Room:
         self.lock = asyncio.Lock()
         self.until = 0
         self.snapshot = {}
+        self.screen_key = key + ":screen"
+        self.screen = None
 
     async def put(self, visitor_id, pose):
         # Redis 8 HSETEX writes pose and expiration atomically.
@@ -56,12 +67,18 @@ class Room:
         self.until = 0
 
     async def read(self, fresh=False):
+        visitors, _ = await self.read_room(fresh)
+        return visitors
+
+    async def read_room(self, fresh=False):
         async with self.lock:
             if fresh or time.monotonic() >= self.until:
-                raw = await self.db.hgetall(self.key)
+                async with self.db.pipeline(transaction=False) as pipe:
+                    raw, screen = await pipe.hgetall(self.key).get(self.screen_key).execute()
+                self.screen = json.loads(screen) if screen else None
                 self.snapshot = {uid: {"id": uid, **json.loads(data)} for uid, data in raw.items()}
                 self.until = time.monotonic() + INTERVAL / 2
-            return self.snapshot
+            return self.snapshot, self.screen
 
 
 room = Room(Redis.from_url(settings.REDIS_URL, decode_responses=True,
@@ -82,17 +99,19 @@ class RoomConsumer(AsyncWebsocketConsumer):
         self.uid = uuid.uuid4().hex
         self.pose = SPAWN
         self.pending = None
+        self.next_control = 0
         self.tokens = 30
         self.updated = time.monotonic()
         self.task = None
         self.closing = False
         try:
             await self.store.put(self.uid, self.pose)
-            self.previous = await self.store.read(fresh=True)
+            self.previous, self.screen = await self.store.read_room(fresh=True)
             await self.accept()
             await self.send(text_data=json.dumps({
                 "type": "snapshot", "my_id": self.uid,
                 "visitor_info": list(self.previous.values()),
+                "cinema": at_time(self.screen, time.time()),
             }))
             self.task = asyncio.create_task(self.sync())
         except (RedisError, OSError):
@@ -109,7 +128,16 @@ class RoomConsumer(AsyncWebsocketConsumer):
             return
         self.tokens -= 1
         try:
-            self.pending = parse_pose(text_data)
+            message = parse_message(text_data)
+            if isinstance(message, dict) and message.get("type") == "cinema":
+                if now < self.next_control or not await update_screen(
+                        self.store.db, self.store.screen_key, message):
+                    await self.send(text_data=json.dumps({"type": "cinema_busy"}))
+                self.next_control = now + 0.25
+            else:
+                self.pending = validate_pose(message)
+        except (RedisError, OSError):
+            await self.shutdown(1011)
         except (ValueError, RecursionError):
             await self.shutdown(1008)
 
@@ -123,7 +151,12 @@ class RoomConsumer(AsyncWebsocketConsumer):
                     self.pending = None
                     await self.store.put(self.uid, self.pose)
                     refresh = time.monotonic() + LEASE / 3
-                current = await self.store.read()
+                current, screen = await self.store.read_room()
+                if self.screen != screen:
+                    self.screen = screen
+                    await self.send(text_data=json.dumps({
+                        "type": "cinema", "cinema": at_time(screen, time.time()),
+                    }))
                 changed = [v for k, v in current.items()
                            if k != self.uid and self.previous.get(k) != v]
                 left = list(self.previous.keys() - current.keys() - {self.uid})

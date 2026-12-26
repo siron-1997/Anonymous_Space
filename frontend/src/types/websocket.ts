@@ -1,21 +1,29 @@
+import type { CinemaCommand, Clock, Screening } from "./cinema";
+
 export type Position = { x: number; y: number; z: number };
 export type Pose = { position: Position; quaternion: Position & { w: number } };
 export type Visitor = Pose & { id: string };
-export type LastMessage = { my_id: string; visitor_info: Visitor[] };
-export type Update = ({ type: "snapshot" } & LastMessage)
+export type LastMessage = { my_id: string; visitor_info: Visitor[]; cinema?: Screening; busy?: number };
+export type Update = ({ type: "snapshot"; cinema?: Clock | null } & Omit<LastMessage, "cinema">)
+  | { type: "cinema"; cinema: Clock | null }
+  | { type: "cinema_busy" }
   | { type: "delta"; changed: Visitor[]; left: string[] };
-export type SendJsonMessage = (pose: Pose) => boolean;
+export type SendJsonMessage = (pose: Pose | CinemaCommand) => boolean;
 
 export function applyUpdate(previous: LastMessage | null, update: Update): LastMessage {
+  const clock = (state?: Clock | null) => state ? { ...state, received: performance.now() } : undefined;
   if (update.type === "snapshot") {
     if (!update.visitor_info.some(v => v.id === update.my_id)) throw Error("Missing visitor");
-    return { my_id: update.my_id, visitor_info: update.visitor_info };
+    return { my_id: update.my_id, visitor_info: update.visitor_info, cinema: clock(update.cinema) };
   }
-  if (!previous || update.type !== "delta") throw Error("Expected snapshot");
+  if (!previous) throw Error("Expected snapshot");
+  if (update.type === "cinema") return { ...previous, cinema: clock(update.cinema) };
+  if (update.type === "cinema_busy") return { ...previous, busy: performance.now() };
+  if (update.type !== "delta") throw Error("Unexpected message");
   const members = new Map(previous.visitor_info.map(v => [v.id, v]));
   update.left.forEach(id => members.delete(id));
   update.changed.forEach(v => members.set(v.id, v));
-  return { my_id: previous.my_id, visitor_info: [...members.values()] };
+  return { ...previous, visitor_info: [...members.values()] };
 }
 
 export function socketUrl(location: Pick<Location, "protocol" | "host">) {

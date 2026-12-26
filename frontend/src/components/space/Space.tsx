@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { ReinhardToneMapping } from "three";
+import Cinema from "../cinema/Cinema";
 import Experience from "./Experience";
 import { getBackgroundColor } from "@/utils/environments";
 import { initialWeather } from "@/data/initial-weather";
@@ -9,9 +10,13 @@ import { localWeather, skies, timeOfDay, Weather } from "@/utils/weather";
 type Props = {
     setIsLocked: React.Dispatch<React.SetStateAction<boolean>>;
     isLocked: boolean;
+    watching: boolean;
+    setWatching: (value: boolean) => void;
 };
 
-function Space({ setIsLocked, isLocked }: Props) {
+function Space({ setIsLocked, isLocked, watching, setWatching }: Props) {
+    const display = useRef<HTMLDivElement>(null);
+    const [near, setNear] = useState(false);
     const [weather, setWeather] = useState<Weather>(initialWeather);
     const [enabled, setEnabled] = useState(false);
     const [status, setStatus] = useState("");
@@ -52,7 +57,9 @@ function Space({ setIsLocked, isLocked }: Props) {
     const timePoint = timeOfDay(now, weather.sys);
     return (
         <>
-            {!isLocked && <aside className="weather-choice">
+            <Cinema near={near} walking={isLocked} watching={watching} display={display}
+                setWatching={setWatching} setIsLocked={setIsLocked} />
+            {!watching && !isLocked && <aside className="weather-choice">
                 <label>空の設定
                     <select className="form-select form-select-sm d-inline-block w-auto ms-2"
                         disabled={status === "取得中…"}
@@ -73,7 +80,7 @@ function Space({ setIsLocked, isLocked }: Props) {
                 <Canvas shadows dpr={[1, 2]} gl={{ antialias: true, toneMapping: ReinhardToneMapping }}
                     camera={{ fov: 45, near: 0.01, far: 400 }}
                     style={{ background: getBackgroundColor(timePoint) }}>
-                    <Experience active={isLocked} weatherData={weather} timePoint={timePoint} setIsLocked={setIsLocked} />
+                    <Experience display={display} setNear={setNear} watching={watching} active={isLocked} weatherData={weather} timePoint={timePoint} setIsLocked={setIsLocked} />
                 </Canvas>
             </div>
         </>
