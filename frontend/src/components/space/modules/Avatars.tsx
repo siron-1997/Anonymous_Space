@@ -2,12 +2,12 @@ import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef } from "
 import { useFrame, useThree } from "@react-three/fiber";
 import { Clone, Html, useGLTF, useKeyboardControls } from "@react-three/drei";
 import { CapsuleCollider, RapierRigidBody, RigidBody, useAfterPhysicsStep, useBeforePhysicsStep, useRapier } from "@react-three/rapier";
-import { Group, Quaternion, Vector3 } from "three";
+import { AdditiveBlending, CanvasTexture, Group, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from "three";
 import { VisitorContext } from "@/App";
 import { Position, Pose, poseChanged, SendJsonMessage, Visitor } from "@/types/websocket";
 import { Effects } from "../../cinema/effects";
 import { Navigation } from "../../passage/Navigation";
-import { advanceDoor, crossed, gateOf, guideStep, height, lakeGate, passable, reach, through, turnThrough, worldOf } from "../../passage/travel";
+import { advanceDoor, crossed, dialId, gateOf, guideStep, rise, lakeGate, linked, passable, reach, through, turnThrough, worldOf } from "../../passage/travel";
 import { createRemoteMotion } from "./remoteMotion";
 import { walkingVelocity } from "./walking";
 import { frameScreen, makeProjection, placePlayer, screen, sightVolume, terminal } from "../../cinema/projection";
@@ -45,8 +45,49 @@ function visibleAvatar(eye: Position, p: Position) {
     return dx*dx + dz*dz > 0.32**2 || Math.abs(eye.y - p.y - 0.13) > 0.38;
 }
 
-const Avatar = React.memo(function Avatar({ visitor }: { visitor: Visitor }) {
+// The ghost has separate White (cloth) and Black (face) materials. Keep
+// the GLTF cache untouched and brighten the silhouette without a light pass.
+function glow(shader: Parameters<MeshStandardMaterial["onBeforeCompile"]>[0]) {
+    shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", `
+        #include <emissivemap_fragment>
+        float rim = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+        totalEmissiveRadiance *= 1.0 + 1.6 * rim * rim;
+    `);
+}
+
+function phosphor() {
+    const canvas=document.createElement("canvas");
+    canvas.width=canvas.height=64;
+    const ctx=canvas.getContext("2d")!;
+    const gradient=ctx.createRadialGradient(32,32,0,32,32,32);
+    gradient.addColorStop(0,"white");
+    gradient.addColorStop(.45,"#ffffff99");
+    gradient.addColorStop(1,"#ffffff00");
+    ctx.fillStyle=gradient;
+    ctx.fillRect(0,0,64,64);
+    return new CanvasTexture(canvas);
+}
+
+const Ghost = React.memo(function Ghost() {
     const { scene } = useGLTF("/models/gltf/ghost_other.glb");
+    const halo=useMemo(phosphor,[]);
+    useEffect(()=>()=>halo.dispose(),[halo]);
+    return <>
+        <sprite position-y={.125} scale={[.57,.84,1]}>
+            <spriteMaterial map={halo} color="#72ffdc" blending={AdditiveBlending} transparent
+                opacity={.22} depthWrite={false} toneMapped={false}/>
+        </sprite>
+        <Clone object={scene} scale={0.1} inject={node =>
+        node instanceof Mesh && node.material.name === "White"
+            ? <meshStandardMaterial color={node.material.color} side={node.material.side}
+                roughness={node.material.roughness} emissive="#78ffda"
+                emissiveIntensity={.44} onBeforeCompile={glow} />
+            : null
+        } />
+    </>;
+});
+
+const Avatar = React.memo(function Avatar({ visitor }: { visitor: Visitor }) {
     const positions = useContext(AvatarPositions);
     const motion = useMemo(createRemoteMotion, []);
     const avatar = useRef<Group>(null);
@@ -79,7 +120,7 @@ const Avatar = React.memo(function Avatar({ visitor }: { visitor: Visitor }) {
                 <span className="text-primary">ID:</span>
                 <span className="text-success">{visitor.id.slice(0, 8)}</span>
             </Html>
-            <Clone object={scene} scale={0.1} />
+            <Ghost />
         </group>
     );
 });
@@ -131,14 +172,14 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
         motion.before.set(pos.x, pos.y, pos.z);
         const gate = gateOf(pos);
         travel.progress.forEach((progress,id)=>{
-            travel.progress[id] = advanceDoor(progress, !!room.doors?.[id], pos, physics.timestep, gate.id===id);
+            travel.progress[id] = advanceDoor(progress, id===dialId ? !!room.dial?.open : !!room.doors?.[id], pos, physics.timestep, gate.id===id && linked(gate,travel.destination));
         });
         const { forward, backward, leftward, rightward } = keys();
         camera.getWorldDirection(motion.direction);
         const velocity = walkingVelocity(body.linvel(), motion.direction,
             active ? Number(forward) - Number(backward) : 0,
             active ? Number(rightward) - Number(leftward) : 0, physics.timestep);
-        if (active && travel.progress[gate.id] >= passable && (forward || backward) && !leftward && !rightward)
+        if (active && linked(gate,travel.destination) && travel.progress[gate.id] >= passable && (forward || backward) && !leftward && !rightward)
             guideStep(pos, velocity, physics.timestep);
         body.setLinvel(velocity, true);
     });
@@ -148,10 +189,10 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
         if (!body || !active) return;
         const gate = gateOf(motion.before);
         const current = body.translation();
-        if (travel.progress[gate.id] < passable || !crossed(motion.before, current, gate)) return;
-        const turn = turnThrough(gate);
+        if (!linked(gate,travel.destination) || travel.progress[gate.id] < passable || !crossed(motion.before, current, gate)) return;
+        const turn = turnThrough(gate,travel.destination);
         const v = body.linvel();
-        body.setTranslation(through(current, gate), true);
+        body.setTranslation(through(current, gate, undefined, travel.destination), true);
         body.setLinvel(new Vector3(v.x, v.y, v.z).applyAxisAngle(up, turn), true);
         camera.rotateOnWorldAxis(up, turn);
         next.current = 0;
@@ -172,11 +213,13 @@ const MyAvatar = React.memo(function MyAvatar({ send, active, display, surface, 
         if (travel.requested && active && !display.current) {
             travel.requested = false;
             if (close) {
-                if (room.doors?.[gate.id] !== undefined)
+                if (gate.id===dialId && room.dial && !room.dial.closing && linked(gate,travel.destination))
+                    send({type:"dial", destination:travel.destination, open:!room.dial.open});
+                else if (room.doors?.[gate.id] !== undefined)
                     send({type:"door", gate:gate.id, open:!room.doors[gate.id]});
             } else {
                 camera.position.set(p.x, p.y + 0.35, p.z);
-                camera.lookAt(gate.x, gate.y + height/2, gate.z);
+                camera.lookAt(gate.x, gate.y + rise(gate)/2, gate.z);
             }
         }
         const city = gate.world!==0;

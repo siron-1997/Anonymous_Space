@@ -92,6 +92,7 @@ const Stage: React.FC<Props> = ({ description, timePoint }) => {
 
     return (
         <group name="mountain" ref={groupRef}>
+            {timePoint === "night" && <hemisphereLight args={["#c4d7ff", "#977fae", .58]} />}
             <RigidBody
                 colliders="trimesh"
                 type="kinematicPosition"

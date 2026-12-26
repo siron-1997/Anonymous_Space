@@ -15,22 +15,32 @@ export const pairs: [Gate,Gate][] = [
     [{x:cityX-7,y:0,z:-1.82,yaw:Math.PI/2,world:1,id:2},
         {x:islandX,y:0,z:3,yaw:Math.PI,world:3,id:2}],
 ];
-export const gates = pairs.flat();
+export const dialId=pairs.length;
+export const arches: Gate[] = [
+    {x:-5.25,y:.052,z:10.25,yaw:2.212,world:0,id:dialId},
+    {x:141.05,y:0,z:8.7,yaw:Math.PI,world:1,id:dialId},
+    {x:258,y:0,z:2.25,yaw:2.68,world:2,id:dialId},
+    {x:378,y:0,z:2.25,yaw:2.68,world:3,id:dialId},
+];
+export const archWidth=.58, archHeight=.88;
+export const span=(gate:Gate)=>gate.id===dialId ? archWidth : width;
+export const rise=(gate:Gate)=>gate.id===dialId ? archHeight : height;
+export const gates = [...pairs.flat(), ...arches];
+export const linked=(gate:Gate,destination:number)=> gate.id!==dialId || !gate.world || gate.world===destination;
 export const width = .40, height = .78;
 export const worldOf = (p:Position) => p.x<70 ? 0 : p.x<200 ? 1 : p.x<320 ? 2 : 3;
-export const exitOf = (gate:Gate) => pairs[gate.id][gate.world===pairs[gate.id][0].world ? 1 : 0];
+export const exitOf = (gate:Gate, destination=1):Gate => gate.id===dialId ? (gate.world ? arches[0] : arches[destination]) : pairs[gate.id][gate.world===pairs[gate.id][0].world ? 1 : 0];
 const byWorld = worldNames.map((_,world)=>gates.filter(g=>g.world===world));
 // The exit is coincident with the viewer's doorway. Keep every other
 // physical door in the destination, including closed ones and their lights.
-const beyond = new Map(gates.map(gate => {
-    const exit = exitOf(gate);
-    return [gate, byWorld[exit.world].filter(other => other !== exit)];
+const beyond = new Map(gates.map(exit => {
+    return [exit, byWorld[exit.world].filter(other => other !== exit)];
 }));
 export const doorsIn = (world:number) => byWorld[world];
-export const doorsBeyond = (gate:Gate) => beyond.get(gate)!;
+export const doorsBeyond = (gate:Gate,destination=1) => beyond.get(exitOf(gate,destination))!;
 const d2 = (p:Position,g:Gate) => (p.x-g.x)**2+(p.z-g.z)**2;
 export const gateOf = (p:Position) => byWorld[worldOf(p)].reduce((a,b)=>d2(p,a)<=d2(p,b)?a:b);
-export const turnThrough = (gate: Gate) => exitOf(gate).yaw + Math.PI - gate.yaw;
+export const turnThrough = (gate: Gate,destination=1) => exitOf(gate,destination).yaw + Math.PI - gate.yaw;
 
 export function relative(p: Position, gate: Gate) {
     const dx = p.x - gate.x, dz = p.z - gate.z;
@@ -43,9 +53,9 @@ export function worldPoint(p: Position, gate: Gate, out = new Vector3()) {
     return out.set(gate.x + p.x*c + p.z*s, gate.y+p.y, gate.z - p.x*s + p.z*c);
 }
 
-export function through(p: Position, gate: Gate, out = new Vector3()) {
+export function through(p: Position, gate: Gate, out = new Vector3(), destination=1) {
     const local = relative(p, gate);
-    return worldPoint({ x: -local.x, y: local.y, z: -local.z }, exitOf(gate), out);
+    return worldPoint({ x: -local.x, y: local.y, z: -local.z }, exitOf(gate,destination), out);
 }
 
 export const passable = .84;
@@ -53,9 +63,9 @@ export const reach = 1.4;
 
 export function advanceDoor(progress:number, open:boolean, p:Position, dt:number, protect=true) {
     if (open) return Math.min(1, progress + dt/.48);
-    const local=relative(p,gateOf(p));
+    const gate=gateOf(p), local=relative(p,gate);
     // Wait for the avatar to clear the threshold before latching.
-    if (protect && progress>=passable && Math.abs(local.x)<width/2+.14 && Math.abs(local.z)<.19)
+    if (protect && progress>=passable && Math.abs(local.x)<span(gate)/2+.14 && Math.abs(local.z)<.19)
         return progress;
     return Math.max(0, progress - dt/.48);
 }
@@ -64,7 +74,7 @@ export function advanceDoor(progress:number, open:boolean, p:Position, dt:number
 // walking past the frame, and moving out of a doorway untouched.
 export function guideStep(p:Position, v:Position, dt:number) {
     const gate=gateOf(p);
-    const a=relative(p,gate);
+    const a=relative(p,gate), width=span(gate), height=rise(gate);
     if (Math.abs(a.z)>.56 || a.y>height-.36) return;
     const c=Math.cos(gate.yaw), s=Math.sin(gate.yaw);
     const forward=v.x*s+v.z*c;
@@ -83,17 +93,17 @@ export function crossed(before: Position, after: Position, gate: Gate) {
     if (a.z === b.z || (a.z > 0) === (b.z > 0)) return false;
     const t = a.z / (a.z - b.z);
     const x = a.x + t*(b.x-a.x), y = a.y + t*(b.y-a.y);
-    return Math.abs(x) <= width/2 - 0.125 && y >= -0.02 && y < height - 0.36;
+    return Math.abs(x) <= span(gate)/2 - 0.125 && y >= -0.02 && y < rise(gate) - 0.36;
 }
 
 // Match the viewer's projection pixel for pixel, even when a tiny part of the
 // opening fills the screen. Cut away everything on the eye side of the exit.
-export function frameGate(camera: PerspectiveCamera, viewer: Camera, gate: Gate, clip: Plane) {
-    const exit = exitOf(gate);
+export function frameGate(camera: PerspectiveCamera, viewer: Camera, gate: Gate, clip: Plane, destination=1) {
+    const exit = exitOf(gate,destination);
     const side = relative(viewer.position,gate).z >= 0 ? 1 : -1;
-    through(viewer.position,gate,camera.position);
+    through(viewer.position,gate,camera.position,destination);
     camera.quaternion.copy(viewer.quaternion);
-    camera.rotateOnWorldAxis(up,turnThrough(gate));
+    camera.rotateOnWorldAxis(up,turnThrough(gate,destination));
     camera.projectionMatrix.copy(viewer.projectionMatrix);
     camera.projectionMatrixInverse.copy(viewer.projectionMatrixInverse);
     camera.updateMatrixWorld();
@@ -113,6 +123,7 @@ export function makeScissor() {
     const corners = [new Vector3(),new Vector3(),new Vector3(),new Vector3()];
     const temp = new Vector3();
     return (camera: Camera, gate: Gate, w:number, h:number, rect:Vector4) => {
+        const width=span(gate), height=rise(gate);
         let left=w, right=0, bottom=h, top=0;
         const near = "near" in camera ? -Number(camera.near) : -.01;
         for (let i=0;i<4;i++) {

@@ -15,7 +15,15 @@
 }
 .gate-hint.moving { top: 20px; bottom: auto; left: 50%; transform: translateX(-50%); }
 .gate-hint kbd { background: #ffda9f; color: #132338; font-weight: bold; }
-.gate-hint:hover { border-color: #ffeabc; background: #28324a; }
+.gate-hint button { display:flex; align-items:center; gap:7px; padding:0; background:none; border:0; color:inherit; white-space:nowrap; }
+.gate-hint button + button { border-left:1px solid #f6c78566; padding-left:10px; }
+.gate-hint button:hover:not(:disabled) { color:white; }
+.gate-hint button:disabled { opacity:.58; }
+.dial-dot { width:11px; height:11px; border-radius:50%; box-shadow:0 0 7px #fff5; }
+@media(max-width:450px) {
+  .gate-hint { flex-direction:column; }
+  .gate-hint button + button { border-left:0; padding-left:0; }
+}
 @media(max-width:620px) {
   .gate-hint { left: 10px; top: 134px; bottom: auto; font-size: 12px; padding: 9px; }
   .gate-hint.moving { top: 12px; }

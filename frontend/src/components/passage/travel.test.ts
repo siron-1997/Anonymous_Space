@@ -1,9 +1,9 @@
 import { PerspectiveCamera, Plane, Vector4 } from "three";
-import { advanceDoor, doorsBeyond, doorsIn, pairs, cityX, gateOf, gates, islandX, volcanoX, crossed, exitOf, frameGate, guideStep, height, makeScissor, previewSize, through, width, worldPoint } from "./travel";
+import { advanceDoor, arches, linked, doorsBeyond, doorsIn, pairs, cityX, gateOf, gates, islandX, volcanoX, crossed, exitOf, frameGate, guideStep, height, makeScissor, previewSize, through, width, worldPoint } from "./travel";
 import { caldera, island } from "./landscape";
 import { district } from "./district";
 
-describe.each(gates)("portal at $x", gate=>{
+describe.each(pairs.flat())("portal at $x", gate=>{
     const point=(x:number,z:number,y=.15)=>worldPoint({x,y,z},gate);
     it("connects the nearest door to the matching return door",()=>{
         expect(gateOf(point(0,1))).toBe(gate);
@@ -14,10 +14,7 @@ describe.each(gates)("portal at $x", gate=>{
         const exit=exitOf(gate);
         const preview=doorsBeyond(gate);
         expect(preview).toEqual(doorsIn(exit.world).filter(other=>other!==exit));
-        // Each rendered opening must have a distinct buffer. The current
-        // hub-and-spoke layout ends after the second crossing.
-        expect(preview.length).toBeLessThanOrEqual(2);
-        for (const other of preview) expect(doorsBeyond(other)).toEqual([]);
+        expect(preview.length).toBeLessThanOrEqual(3);
     });
     it("detects the swept capsule crossing, excluding the door frame",()=>{
         expect(crossed(point(.22,.1),point(-.4,-.2),gate)).toBe(true);
@@ -61,6 +58,22 @@ describe.each(gates)("portal at $x", gate=>{
         expect(visible(eye,gate,1920,1080,rect)).toBe(false);
     });
 });
+it.each([1,2,3])("connects the arch only to the selected return %i",destination=>{
+    const gate=arches[0], exit=arches[destination];
+    expect(exitOf(gate,destination)).toBe(exit);
+    expect(doorsBeyond(gate,destination)).not.toContain(exit);
+    expect(arches.filter(g=>linked(g,destination))).toEqual([gate,exit]);
+    const eye=worldPoint({x:.09,y:.44,z:.43},gate);
+    const across=through(eye,gate,undefined,destination);
+    expect(gateOf(across)).toBe(exit);
+    expect(through(across,exit).distanceTo(eye)).toBeLessThan(1e-7);
+    expect(crossed(eye,worldPoint({x:.09,y:.15,z:-.08},gate),gate)).toBe(true);
+    for(const g of gates) {
+        expect(doorsIn(g.world).length).toBeLessThanOrEqual(4);
+        expect(doorsBeyond(g,destination).length).toBeLessThanOrEqual(3);
+    }
+});
+
 it.each([[1,2],[2,1]])("keeps the opposite door centred through side entrance %i", (from,to)=>{
     const gate=pairs[from][1], opposite=pairs[to][0];
     const eye=new PerspectiveCamera(45,16/9,.01,82);

@@ -3,18 +3,19 @@ import type { CinemaCommand, Clock, Screening } from "./cinema";
 export type Position = { x: number; y: number; z: number };
 export type Pose = { position: Position; quaternion: Position & { w: number } };
 export type Visitor = Pose & { id: string };
-export type LastMessage = { my_id: string; visitor_info: Visitor[]; cinema?: Screening; busy?: number; doors?: boolean[] };
+export type Dial = { destination:number; open:boolean; closing:boolean };
+export type LastMessage = { my_id: string; visitor_info: Visitor[]; cinema?: Screening; busy?: number; doors?: boolean[]; dial?: Dial };
 export type Update = ({ type: "snapshot"; cinema?: Clock | null } & Omit<LastMessage, "cinema">)
   | { type: "cinema"; cinema: Clock | null }
   | { type: "cinema_busy" }
-  | { type: "delta"; changed: Visitor[]; left: string[]; doors?: boolean[] };
-export type SendJsonMessage = (pose: Pose | CinemaCommand | { type: "door"; gate: number; open: boolean }) => boolean;
+  | { type: "delta"; changed: Visitor[]; left: string[]; doors?: boolean[]; dial?: Dial };
+export type SendJsonMessage = (pose: Pose | CinemaCommand | {type:"dial"; destination:number; open?:boolean} | { type: "door"; gate: number; open: boolean }) => boolean;
 
 export function applyUpdate(previous: LastMessage | null, update: Update): LastMessage {
   const clock = (state?: Clock | null) => state ? { ...state, received: performance.now() } : undefined;
   if (update.type === "snapshot") {
     if (!update.visitor_info.some(v => v.id === update.my_id)) throw Error("Missing visitor");
-    return { doors: update.doors, my_id: update.my_id, visitor_info: update.visitor_info, cinema: clock(update.cinema) };
+    return { dial:update.dial, doors: update.doors, my_id: update.my_id, visitor_info: update.visitor_info, cinema: clock(update.cinema) };
   }
   if (!previous) throw Error("Expected snapshot");
   if (update.type === "cinema") return { ...previous, cinema: clock(update.cinema) };
@@ -23,7 +24,7 @@ export function applyUpdate(previous: LastMessage | null, update: Update): LastM
   const members = new Map(previous.visitor_info.map(v => [v.id, v]));
   update.left.forEach(id => members.delete(id));
   update.changed.forEach(v => members.set(v.id, v));
-  return { ...previous, doors: update.doors ?? previous.doors, visitor_info: [...members.values()] };
+  return { ...previous, dial:update.dial ?? previous.dial, doors: update.doors ?? previous.doors, visitor_info: [...members.values()] };
 }
 
 export function socketUrl(location: Pick<Location, "protocol" | "host">) {

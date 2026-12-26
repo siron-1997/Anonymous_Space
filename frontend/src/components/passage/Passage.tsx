@@ -4,10 +4,11 @@ import { useFBO } from "@react-three/drei";
 import { Camera, DoubleSide, Group, Mesh, PerspectiveCamera, Plane, ShaderMaterial, UnsignedByteType } from "three";
 import { OtherAvatars } from "../space/modules/Avatars";
 import { Navigation } from "./Navigation";
+import { Arch, aperture } from "./Arch";
 import { Door } from "./Door";
 import { Outpost } from "./Outpost";
 import { Town } from "./Town";
-import { doorsBeyond, doorsIn, exitOf, Gate, frameGate, gateOf, gates, height, makeScissor, previewSize, width, worldOf } from "./travel";
+import { dialId, doorsBeyond, doorsIn, exitOf, Gate, frameGate, gateOf, gates, height, linked, makeScissor, previewSize, rise, width, worldOf } from "./travel";
 
 const vertex = `
     varying vec4 clipPosition;
@@ -32,20 +33,33 @@ export function Passage({ watching, children }: { watching:boolean; children:Rea
     const size = useThree(state=>state.size);
     const dpr = useThree(state=>state.viewport.dpr);
     const [w,h] = previewSize(size.width*dpr,size.height*dpr);
-    // The two smaller buffers serve the other city doors, whether viewed
-    // directly from the street or through an entrance into the city.
+    // A maximum of four doors per world. Reuse a separate low-resolution
+    // set for the doors seen through each opening, including circular routes.
     const main = useFBO(w,h,{type:UnsignedByteType, samples:2});
     const small = useFBO(Math.ceil(w/3),Math.ceil(h/3),{type:UnsignedByteType});
     const distant = useFBO(Math.ceil(w/3),Math.ceil(h/3),{type:UnsignedByteType});
+    const fourth = useFBO(Math.ceil(w/3),Math.ceil(h/3),{type:UnsignedByteType});
+    const inner1 = useFBO(Math.ceil(w/5),Math.ceil(h/5),{type:UnsignedByteType});
+    const inner2 = useFBO(Math.ceil(w/5),Math.ceil(h/5),{type:UnsignedByteType});
+    const inner3 = useFBO(Math.ceil(w/5),Math.ceil(h/5),{type:UnsignedByteType});
     const view = useMemo(() => ({
         passes:[0,1].map(()=>({camera:new PerspectiveCamera(45,1,.01,400), planes:[new Plane()]})),
-        scissor:makeScissor(), buffers:[main,small,distant],
+        scissor:makeScissor(), buffers:[[main,small,distant,fourth],[inner1,inner2,inner3]],
+        images:[new Map<Gate,typeof main.texture>(),new Map<Gate,typeof main.texture>()],
         uniforms:gates.map(()=>({image:{value:main.texture}}))
-    }), [main,small,distant]);
+    }), [main,small,distant,fourth,inner1,inner2,inner3]);
 
-    function show(world:number, doors:Gate[]) {
+    function show(world:number, doors:Gate[],depth=0) {
         worlds.current.forEach((group,i)=>{ group.visible=i===world; });
-        frames.current.forEach((group,i)=>{ group.visible=doors.includes(gates[i]); });
+        frames.current.forEach((group,i)=>{
+            const gate=gates[i];
+            group.visible=doors.includes(gate);
+            if (!group.visible) return;
+            const image=view.images[depth]?.get(gate);
+            const opening=openings.current[i];
+            opening.visible=!!image;
+            if (image) (opening.material as ShaderMaterial).uniforms.image.value=image;
+        });
     }
 
     useFrame(({gl,scene,camera})=>{
@@ -58,30 +72,29 @@ export function Passage({ watching, children }: { watching:boolean; children:Rea
         const planes=gl.clippingPlanes;
         const shadows=gl.shadowMap;
         const {autoUpdate,needsUpdate}=shadows;
+        view.images[0].clear();
         let extra=1;
         function renderOpening(gate:Gate, viewer:Camera, depth:number) {
             const opening=openings.current[gates.indexOf(gate)];
-            opening.visible=false;
-            if (travel.progress[gate.id]<=0 || viewer.position.distanceToSquared(opening.position)>24**2) return;
-            const target=view.buffers[gate===closest ? 0 : extra++];
+            if (!linked(gate,travel.destination) || travel.progress[gate.id]<=0 || viewer.position.distanceToSquared(opening.position)>24**2) return;
+            const target=depth===0 ? view.buffers[0][gate===closest ? 0 : extra++] : view.buffers[1][view.images[1].size];
             if (!target || !view.scissor(viewer,gate,target.width,target.height,target.scissor)) return;
             target.scissorTest=true;
             const pass=view.passes[depth];
-            frameGate(pass.camera,viewer,gate,pass.planes[0]);
-            const destination=exitOf(gate).world;
-            const onward=doorsBeyond(gate);
+            frameGate(pass.camera,viewer,gate,pass.planes[0],travel.destination);
+            const destination=exitOf(gate,travel.destination).world;
+            const onward=doorsBeyond(gate,travel.destination);
             // Draw through a second open door first. Never sample the texture
             // currently being rendered or recurse back through the arrival door.
-            for (const other of onward) {
-                if (depth+1<view.passes.length) renderOpening(other,pass.camera,depth+1);
-                else openings.current[gates.indexOf(other)].visible=false;
+            if (depth===0) {
+                view.images[1].clear();
+                for (const other of onward) renderOpening(other,pass.camera,1);
             }
-            show(destination,onward);
+            show(destination,onward,depth+1);
             gl.clippingPlanes=pass.planes;
             gl.setRenderTarget(target);
             gl.render(scene,pass.camera);
-            (opening.material as ShaderMaterial).uniforms.image.value=target.texture;
-            opening.visible=true;
+            view.images[depth].set(gate,target.texture);
         }
         try {
             shadows.autoUpdate=shadows.needsUpdate=false;
@@ -102,10 +115,10 @@ export function Passage({ watching, children }: { watching:boolean; children:Rea
             </group>)}
         {gates.map((gate,i)=>
             <group key={i} ref={node=>{if(node) frames.current[i]=node;}}>
-                <Door gate={gate} />
+                {gate.id===dialId ? <Arch gate={gate}/> : <Door gate={gate} />}
                 <mesh ref={node=>{if(node) openings.current[i]=node;}}
-                    position={[gate.x,gate.y+height/2,gate.z]} rotation-y={gate.yaw}>
-                    <planeGeometry args={[width,height]} />
+                    position={[gate.x,gate.y+(gate.id===dialId ? 0 : rise(gate)/2),gate.z]} rotation-y={gate.yaw}>
+                    {gate.id===dialId ? <shapeGeometry args={[aperture,16]} /> : <planeGeometry args={[width,height]} />}
                     <shaderMaterial uniforms={view.uniforms[i]} vertexShader={vertex} fragmentShader={fragment}
                         side={DoubleSide} toneMapped={false} />
                 </mesh>

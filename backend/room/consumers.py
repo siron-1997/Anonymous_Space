@@ -11,6 +11,7 @@ from django.conf import settings
 from redis.asyncio import Redis
 from redis.exceptions import RedisError, WatchError
 
+from . import dial
 from .cinema import at_time, update_screen
 
 log = logging.getLogger(__name__)
@@ -77,6 +78,8 @@ class Room:
         self.screen_key = key + ":screen"
         self.screen = None
         self.door_keys = [key + ":door", key + ":volcano", key + ":island"]
+        self.dial_key = key + ":dial"
+        self.dial = dial.state(None)
         self.doors = [False] * len(DOORS)
 
     async def put(self, visitor_id, pose):
@@ -106,15 +109,16 @@ class Room:
                 return False
 
     async def read(self, fresh=False):
-        visitors, _, _ = await self.read_room(fresh)
+        visitors, _, _, _ = await self.read_room(fresh)
         return visitors
 
     async def read_room(self, fresh=False):
         async with self.lock:
             if fresh or time.monotonic() >= self.until:
                 async with self.db.pipeline(transaction=False) as pipe:
-                    pipe.hgetall(self.key).get(self.screen_key).mget(self.door_keys)
+                    pipe.hgetall(self.key).get(self.screen_key).mget([*self.door_keys, self.dial_key])
                     raw, screen, doors = await pipe.execute()
+                self.dial = dial.state(doors.pop())
                 self.doors = [state == "open" for state in doors]
                 self.screen = json.loads(screen) if screen else None
                 self.snapshot = {uid: {"id": uid, **json.loads(data)} for uid, data in raw.items()}
@@ -123,8 +127,14 @@ class Room:
                                           for p in self.snapshot.values()):
                         if await self.close_if_empty(gate):
                             self.doors[gate] = False
+                selected = self.dial["destination"]
+                if self.dial["open"] and not any(dial.near(p, selected, AUTO_CLOSE_DISTANCE)
+                                                 for p in self.snapshot.values()):
+                    if await dial.operate(self.db, self.dial_key, self.key,
+                                          {"destination": selected, "open": False}, auto=True):
+                        self.dial = {"destination": selected, "open": False, "closing": True}
                 self.until = time.monotonic() + INTERVAL / 2
-            return self.snapshot, self.screen, self.doors
+            return self.snapshot, self.screen, self.doors, self.dial
 
 
 room = Room(Redis.from_url(settings.REDIS_URL, decode_responses=True,
@@ -153,11 +163,11 @@ class RoomConsumer(AsyncWebsocketConsumer):
         self.closing = False
         try:
             await self.store.put(self.uid, self.pose)
-            self.previous, self.screen, self.doors = await self.store.read_room(fresh=True)
+            self.previous, self.screen, self.doors, self.dial = await self.store.read_room(fresh=True)
             await self.accept()
             await self.send(text_data=json.dumps({
                 "type": "snapshot", "my_id": self.uid,
-                "visitor_info": list(self.previous.values()), "doors": self.doors,
+                "visitor_info": list(self.previous.values()), "doors": self.doors, "dial": self.dial,
                 "cinema": at_time(self.screen, time.time()),
             }))
             self.task = asyncio.create_task(self.sync())
@@ -181,6 +191,13 @@ class RoomConsumer(AsyncWebsocketConsumer):
                         self.store.db, self.store.screen_key, message):
                     await self.send(text_data=json.dumps({"type": "cinema_busy"}))
                 self.next_control = now + 0.25
+            elif isinstance(message, dict) and message.get("type") == "dial":
+                if now >= self.next_door:
+                    self.next_door = now + .18
+                    if self.pending:
+                        await self.store.put(self.uid, self.pending)
+                    await dial.operate(self.store.db, self.store.dial_key, self.store.key,
+                                       message, self.pending or self.pose)
             elif isinstance(message, dict) and message.get("type") == "door":
                 gate = message.get("gate", 0)
                 if (not message.keys() <= {"type", "gate", "open"} or type(message.get("open")) is not bool
@@ -212,7 +229,7 @@ class RoomConsumer(AsyncWebsocketConsumer):
                     self.pending = None
                     await self.store.put(self.uid, self.pose)
                     refresh = time.monotonic() + LEASE / 3
-                current, screen, doors = await self.store.read_room()
+                current, screen, doors, selector = await self.store.read_room()
                 if self.screen != screen:
                     self.screen = screen
                     await self.send(text_data=json.dumps({
@@ -221,10 +238,10 @@ class RoomConsumer(AsyncWebsocketConsumer):
                 changed = [v for k, v in current.items()
                            if k != self.uid and self.previous.get(k) != v]
                 left = list(self.previous.keys() - current.keys() - {self.uid})
-                if changed or left or doors != self.doors:
-                    self.doors = doors
+                if changed or left or doors != self.doors or selector != self.dial:
+                    self.doors, self.dial = doors, selector
                     await self.send(text_data=json.dumps({
-                        "type": "delta", "changed": changed, "left": left, "doors": doors,
+                        "type": "delta", "changed": changed, "left": left, "doors": doors, "dial": selector,
                     }))
                 self.previous = current
         except (RedisError, OSError):

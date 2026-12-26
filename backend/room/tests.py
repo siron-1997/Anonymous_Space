@@ -11,6 +11,7 @@ from django.test import Client, SimpleTestCase, override_settings
 from redis.asyncio import Redis
 
 from config.asgi import application
+from room import dial
 from room.cinema import at_time, validate
 from room.consumers import Room, SPAWN, parse_pose
 
@@ -154,6 +155,31 @@ class RoomTests(SimpleTestCase):
             await until(first, lambda m: m.get("doors") == [False, False, True])
             await third.send_json_to(SPAWN)
             await until(first, lambda m: m.get("doors") == [False, False, False])
+            # The dial and the door share one atomic state across workers.
+            home = dict(SPAWN, position=dict(x=-5.25, y=.15, z=9.4))
+            away = dict(SPAWN, position=dict(x=258, y=.15, z=1.5))
+            async def operate(pose, target, **options):
+                return await dial.operate(db, a.dial_key, key, dict(destination=target, **options), pose)
+
+            self.assertFalse(await operate(SPAWN, 2))
+            with self.assertRaises(ValueError):
+                await operate(home, 4)
+            await first.send_json_to(home)
+            await first.send_json_to(dict(type="dial", destination=2))
+            await until(second, lambda m: m.get("dial", {}).get("destination") == 2)
+            self.assertFalse(await operate(home, 1, open=True))
+            self.assertTrue(await operate(home, 2, open=True))
+            await until(second, lambda m: m.get("dial", {}).get("open"))
+            self.assertFalse(await operate(home, 3))
+            self.assertTrue(await operate(away, 2, open=False))
+            self.assertFalse(await operate(home, 3))
+            await until(second, lambda m: m.get("dial", {}).get("closing"))
+            await until(second, lambda m: m.get("dial", {}).get("closing") is False)
+            self.assertTrue(await operate(home, 3))
+            self.assertTrue(await operate(home, 3, open=True))
+            await first.send_json_to(SPAWN)
+            await until(second, lambda m: m.get("dial", {}).get("destination") == 3
+                        and not m["dial"]["open"])
             await late.disconnect()
             clients.remove(late)
             await fourth.disconnect()
@@ -174,7 +200,7 @@ class RoomTests(SimpleTestCase):
             for ws in clients:
                 await ws.disconnect()
             remaining = await db.hlen(key)
-            await db.delete(key, a.screen_key, *a.door_keys)
+            await db.delete(key, a.screen_key, a.dial_key, *a.door_keys)
             await db.aclose()
         self.assertEqual(remaining, 0)
 
