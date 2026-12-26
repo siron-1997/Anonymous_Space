@@ -1,7 +1,7 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { CuboidCollider, CylinderCollider, RigidBody } from "@react-three/rapier";
-import { AdditiveBlending, DoubleSide } from "three";
+import { AdditiveBlending, DoubleSide, ShaderMaterial } from "three";
 import { Horizon } from "./Horizon";
 import { caldera, island, palms, vents } from "./landscape";
 import { Model } from "./Scenery";
@@ -29,8 +29,9 @@ const magma = `
         float h=slope.y;
         float u=slope.x*13.+.18*sin(h*9.+slope.x*43.982297)+.051*sin(h*33.+slope.x*87.964594);
         float dist=abs(fract(u+.5)-.5);
-        float stream=h*37.+time*4.3+sin(u*65.)*.9;
-        float heat=.5+.5*sin(stream+sin(stream*.42)*1.3);
+        // Positive time on ascending UVs moves the bright bands downhill.
+        float stream=h*37.+time*2.9+sin(u*65.)*.9;
+        float heat=.5+.5*sin(stream+sin(stream*.42)*1.3+.24*sin(stream*1.8+u*41.));
         float width=.024+.054*h+.023*heat+.012*sin(u*19.);
         vec3 normal=normalize(cross(dFdx(p),dFdy(p)));
         vec3 base=vec3(.038,.006,.014)+vec3(.21,.025,.016)*max(0.,dot(normal,normalize(vec3(.8,.4,.2))));
@@ -57,13 +58,18 @@ const embers = `
 
 function Volcano() {
     const time=useMemo(()=>({time:{value:0}}),[]);
-    useFrame(({clock})=>{time.time.value=clock.elapsedTime;});
+    const lava=useRef<ShaderMaterial>(null!);
+    const ash=useRef<ShaderMaterial>(null!);
+    useFrame(({clock})=>{
+        lava.current.uniforms.time.value=clock.elapsedTime;
+        ash.current.uniforms.time.value=clock.elapsedTime;
+    },-1);
     const sparks=useMemo(()=>Float32Array.from({length:3*390},(_,i)=>
         i%3===1 ? (i%389)/389 : Math.sin(i*873.37)),[]);
     return <group position-z={-17.5}>
         <mesh frustumCulled={false}>
             <cylinderGeometry args={[1,1,1,52,16,true]} />
-            <shaderMaterial uniforms={time} side={DoubleSide} vertexShader={cone} fragmentShader={magma} />
+            <shaderMaterial ref={lava} uniforms={time} side={DoubleSide} vertexShader={cone} fragmentShader={magma} />
         </mesh>
         <mesh position-y={6.06}>
             <cylinderGeometry args={[1.13,1.2,.09,28]} />
@@ -73,7 +79,7 @@ function Volcano() {
             <bufferGeometry>
                 <bufferAttribute attach="attributes-position" args={[sparks,3]} />
             </bufferGeometry>
-            <shaderMaterial uniforms={time} vertexShader={embers} transparent depthWrite={false}
+            <shaderMaterial ref={ash} uniforms={time} vertexShader={embers} transparent depthWrite={false}
                 blending={AdditiveBlending} fragmentShader={`
                 varying float heat;
                 void main(){gl_FragColor=vec4(1.,.48,.069,heat);}`} />

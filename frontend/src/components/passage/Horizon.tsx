@@ -1,6 +1,6 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { BackSide } from "three";
+import { BackSide, ShaderMaterial } from "three";
 
 // Both skies and the water/lava use local coordinates independent of the
 // lake's weather. One animated surface covers the entire horizon.
@@ -34,6 +34,22 @@ const sky = `
         #include <colorspace_fragment>
     }`;
 
+// Concentrate vertices around the shoreline. Increasing phase toward the
+// centre moves wave crests inwards without moving the horizon.
+const waveVertex = `
+    varying vec3 v;
+    uniform float time;
+    uniform bool hot;
+    void main() {
+        vec2 grid=position.xy/56.;
+        vec2 p=position.xy*(.22+.78*abs(grid));
+        float r=length(p);
+        float fade=1.-smoothstep(9.,36.,r);
+        float wave=hot ? .013*sin(p.y*2.+time*.86)+.009*cos(p.x*3.-time*.51)
+            : .036*sin(r*3.15+time*1.64+.4*sin(p.x*1.7))+.013*sin(p.y*4.+p.x*2.+time*2.1);
+        v=vec3(p,wave*fade);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(v,1.);
+    }`;
 const surface = `
     varying vec3 v;
     uniform float time;
@@ -53,12 +69,12 @@ const surface = `
     void main(){
         vec2 p=vec2(v.x,-v.y);
         vec3 eye=cameraPosition-vec3(center,0.,0.);
-        vec3 d=normalize(vec3(p.x,-.18,p.y)-eye);
+        vec3 d=normalize(vec3(p.x,v.z-.18,p.y)-eye);
         float r=length(p);
         vec3 c;
         if(hot){
-            vec2 q=p*vec2(1.4,.83)-vec2(0.,time*.56);
-            q+=noise(q*.7+time*.14)*.88;
+            vec2 q=p*vec2(1.4,.83)-vec2(.085,.32)*time;
+            q+=noise(q*.7+time*.07)*.88;
             float f=noise(q)+.26*noise(q*3.+time*.23);
             float fire=abs(f-.62);
             c=mix(vec3(1.,.72,.085),vec3(1.,.069,.002),smoothstep(.0,.095,fire));
@@ -66,9 +82,11 @@ const surface = `
             c+=vec3(.57,.019,.002)*exp(-abs(r-5.48)*3.);
             c=mix(c,vec3(.86,.087,.012),smoothstep(9.,33.,r));
         }else{
-            float n=noise(p*vec2(1.4,12.)+vec2(time*.31,time*.9));
-            float swell=noise(p*vec2(.65,3.)-time*.37);
-            float w=n*.75+swell*.4;
+            vec2 drift=vec2(p.x+.24*p.y,r+time*.18);
+            float n=noise(drift*vec2(1.4,10.)+vec2(time*.22,0.));
+            float swell=noise(drift*vec2(.65,3.)-vec2(time*.17,0.));
+            float crest=.5+.5*sin(r*3.15+time*1.64+.4*sin(p.x*1.7));
+            float w=n*.69+swell*.34+crest*.12;
             c=mix(vec3(.013,.104,.24),vec3(.055,.45,.54),smoothstep(.0,.96,w));
             c=mix(c,vec3(.22,.088,.32),smoothstep(5.,12.,r)*.78);
             c=mix(c,vec3(.89,.27,.185),smoothstep(10.,50.,r));
@@ -78,8 +96,9 @@ const surface = `
             c=mix(c,vec3(1.,.41,.09),sun*.91);
             c+=vec3(1.,.84,.35)*glint*sun*2.7;
             c+=vec3(.33,.25,.31)*smoothstep(.78,.84,w);
-            float foam=abs(r-5.8-.12*sin(time*1.65+r*.22)-.24*swell);
-            c=mix(c,vec3(.91,.94,.86),1.-smoothstep(.025,.115,foam));
+            float foam=abs(r-5.68+.15*sin(time*1.64+r*.22)-.26*swell);
+            float breaker=(1.-smoothstep(5.8,8.5,r))*smoothstep(.83,.99,crest)*n;
+            c=mix(c,vec3(.91,.94,.86),max(1.-smoothstep(.025,.115,foam),breaker));
         }
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
@@ -87,7 +106,9 @@ const surface = `
 
 export function Horizon({hot,center}:{hot:boolean;center:number}) {
     const uniforms=useMemo(()=>({hot:{value:hot},center:{value:center},time:{value:0}}),[hot,center]);
-    useFrame(({clock})=>{uniforms.time.value=clock.elapsedTime;});
+    const water=useRef<ShaderMaterial>(null!);
+    // R3F copies uniform entries. Update the bound material before portal rendering.
+    useFrame(({clock})=>{water.current.uniforms.time.value=clock.elapsedTime;},-1);
     return <>
         <mesh>
             <sphereGeometry args={[84,36,24]} />
@@ -95,8 +116,8 @@ export function Horizon({hot,center}:{hot:boolean;center:number}) {
                 vertexShader={vertex} fragmentShader={sky} />
         </mesh>
         <mesh rotation-x={-Math.PI/2} position-y={-.18}>
-            <planeGeometry args={[112,112]} />
-            <shaderMaterial uniforms={uniforms} vertexShader={vertex} fragmentShader={surface} />
+            <planeGeometry args={[112,112,88,88]} />
+            <shaderMaterial ref={water} uniforms={uniforms} vertexShader={waveVertex} fragmentShader={surface} />
         </mesh>
     </>;
 }

@@ -9,7 +9,7 @@ from contextlib import suppress
 from channels.generic.websocket import AsyncWebsocketConsumer
 from django.conf import settings
 from redis.asyncio import Redis
-from redis.exceptions import RedisError
+from redis.exceptions import RedisError, WatchError
 
 from .cinema import at_time, update_screen
 
@@ -55,9 +55,14 @@ DOORS = (
 )
 
 
-def near_door(pose, gate):
+# Leave enough room for the 0.48s swing before the next door can become
+# the nearest one (5.25 units from the threshold on the shortest route).
+AUTO_CLOSE_DISTANCE = 3.25
+
+
+def near_door(pose, gate, radius=1.9):
     p = pose["position"]
-    return any(math.hypot(p["x"] - x, p["z"] - z) <= 1.9 and -0.3 < p["y"] < 1.5
+    return any(math.hypot(p["x"] - x, p["z"] - z) <= radius and -0.3 < p["y"] < 1.5
                for x, z in DOORS[gate])
 
 
@@ -81,6 +86,24 @@ class Room:
     async def leave(self, visitor_id):
         await self.db.hdel(self.key, visitor_id)
         self.until = 0
+        await self.read_room(fresh=True)
+
+    async def close_if_empty(self, gate):
+        # Recheck both ends atomically with respect to concurrent movement
+        # or a new open command on another worker. Retry on the next sync.
+        key = self.door_keys[gate]
+        async with self.db.pipeline() as pipe:
+            try:
+                await pipe.watch(self.key, key)
+                poses = await pipe.hvals(self.key)
+                if any(near_door(json.loads(p), gate, AUTO_CLOSE_DISTANCE) for p in poses):
+                    return False
+                pipe.multi()
+                pipe.delete(key)
+                await pipe.execute()
+                return True
+            except WatchError:
+                return False
 
     async def read(self, fresh=False):
         visitors, _, _ = await self.read_room(fresh)
@@ -95,6 +118,11 @@ class Room:
                 self.doors = [state == "open" for state in doors]
                 self.screen = json.loads(screen) if screen else None
                 self.snapshot = {uid: {"id": uid, **json.loads(data)} for uid, data in raw.items()}
+                for gate, opened in enumerate(self.doors):
+                    if opened and not any(near_door(p, gate, AUTO_CLOSE_DISTANCE)
+                                          for p in self.snapshot.values()):
+                        if await self.close_if_empty(gate):
+                            self.doors[gate] = False
                 self.until = time.monotonic() + INTERVAL / 2
             return self.snapshot, self.screen, self.doors
 
@@ -161,6 +189,9 @@ class RoomConsumer(AsyncWebsocketConsumer):
                 if now >= self.next_door and near_door(self.pending or self.pose, gate):
                     self.next_door = now + 0.4
                     if message["open"]:
+                        # A visitor can move and press F between two pose flushes.
+                        if self.pending:
+                            await self.store.put(self.uid, self.pending)
                         await self.store.db.set(self.store.door_keys[gate], "open")
                     else:
                         await self.store.db.delete(self.store.door_keys[gate])

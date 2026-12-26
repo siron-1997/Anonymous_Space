@@ -85,7 +85,10 @@ class RoomTests(SimpleTestCase):
                         return message
 
         try:
+            # Even an old, persistent open flag must not survive an empty room.
+            await db.set(a.door_keys[0], "open")
             first, first_id = await join(a)
+            self.assertIsNone(await db.get(a.door_keys[0]))
             second, second_id = await join(b)
             third, third_id = await join(a)
             await until(first, lambda m: third_id in [x["id"] for x in m["changed"]])
@@ -141,6 +144,16 @@ class RoomTests(SimpleTestCase):
             await third.send_json_to(dict(SPAWN, position=dict(x=380, y=.15, z=3)))
             await third.send_json_to(dict(type="door", gate=2, open=True))
             await until(first, lambda m: m.get("doors") == [False, True, True])
+            # Moving away does not shut a door on somebody at its other end.
+            await late.send_json_to(dict(SPAWN, position=dict(x=260, y=.15, z=2)))
+            await until(first, lambda m: any(v["position"]["x"] == 260 for v in m.get("changed", [])))
+            await second.send_json_to(dict(SPAWN, position=dict(x=142, y=.15, z=-1.82)))
+            kept = await until(first, lambda m: any(v["position"]["x"] == 142 for v in m.get("changed", [])))
+            self.assertEqual(kept["doors"], [False, True, True])
+            await late.send_json_to(dict(SPAWN, position=dict(x=260, y=.15, z=-.4)))
+            await until(first, lambda m: m.get("doors") == [False, False, True])
+            await third.send_json_to(SPAWN)
+            await until(first, lambda m: m.get("doors") == [False, False, False])
             await late.disconnect()
             clients.remove(late)
             await fourth.disconnect()
